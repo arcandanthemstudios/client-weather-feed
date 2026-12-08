@@ -33,4 +33,5 @@ try {
   await (await import('./supplement.mjs')).main();
   await (await import('./source-checks.mjs')).main();
 } catch (error) { console.error('Supplement unavailable: '+String(error.message).slice(0,180)); }
-// The deployment job marks incomplete BASE acquisition failed after publishing its status.
+// The independent operational quality job distinguishes degraded data from unavailable data.
+// Deployment checks publication only; strict ensemble readiness remains unchanged.

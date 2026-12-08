@@ -63,3 +63,26 @@ Primary platform documentation:
 - https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event
 - https://render.com/docs/cronjobs
 - https://render.com/docs/blueprint-spec
+
+## Operational completion versus weather-data quality
+
+Publication success now means Pages deployed and served the exact expected build.
+The separate data_quality job reports complete (strict base readiness true),
+degraded (at least one independently validated forecast field in a usable
+future window), or unavailable (no qualifying forecast). Degraded data produce
+a visible warning, not a failed deployment or a false ready flag. An unavailable
+collection fails the data_quality job while still allowing a diagnostic Pages
+publication. Actual collection/build, evidence integrity, and Pages failures
+remain hard failures. A supplemental AQ reading or an empty alert list alone
+does not count as a usable weather forecast. The producer receipt no longer
+confuses complete future coverage with full numerical validation.
+
+The external watchdog still decodes both ensembles and checks actual coverage
+and acquisition age; it does not accept an operationally green run as complete
+weather. No checker activation, schedules, or report notification changes are
+implied. The system ecCodes binding is reused if working; otherwise signed apt
+index/install operations are bounded individually (35 and 45 seconds, plus
+kill grace) and the workflow step has a two-minute limit. Decoder failure is
+visible and does not authorize corrections or block independent collection.
+Caching installed system packages across ephemeral runner versions is avoided
+until measured benefit and ABI compatibility justify it.

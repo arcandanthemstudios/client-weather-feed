@@ -42,6 +42,7 @@ jobs:
       ready: ${{ steps.collect.outputs.ready }}
       generated_at_utc: ${{ steps.collect.outputs.generated_at_utc }}
       pages_artifact_name: ${{ steps.pages_package.outputs.artifact_name }}
+      data_quality: ${{ steps.collection_health.outputs.data_quality }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
@@ -52,10 +53,9 @@ jobs:
         with:
           node-version: '22'
       - name: Install ECMWF precision decoder
+        timeout-minutes: 2
         continue-on-error: true
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends python3-eccodes
+        run: bash ops/install-decoder.sh
       - name: Run offline validation tests
         run: |
           npm test
@@ -76,6 +76,9 @@ jobs:
         env:
           COLLECTOR_SLOT_UTC: ${{ inputs.collection_slot }}
         run: node src/collection-receipt.mjs
+      - name: Check evidence integrity and classify data quality
+        id: collection_health
+        run: node src/collection-health.mjs
       - name: Retain full evidence separately from the public site
         uses: actions/upload-artifact@v4
         with:
@@ -150,8 +153,18 @@ jobs:
           }
           throw new Error(last);
           NODE
-      - name: Report incomplete upstream data after publishing the status
-        if: needs.collect.outputs.ready != 'true'
+  data_quality:
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Report weather-data quality separately from deployment
+        env:
+          DATA_QUALITY: ${{ needs.collect.outputs.data_quality }}
         run: |
-          echo 'The status page was published, but one or both ensembles failed validation or retrieval. See the collection log.'
-          exit 1
+          case "$DATA_QUALITY" in
+            complete) echo 'Complete base ensemble readiness; optional sources remain independent.' ;;
+            degraded) echo '::warning::Weather data degraded: useful validated forecast fields remain; full ensemble readiness is false.' ;;
+            unavailable) echo '::error::No usable validated forecast fields were collected.'; exit 1 ;;
+            *) echo '::error::Missing or invalid data-quality classification.'; exit 1 ;;
+          esac

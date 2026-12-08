@@ -101,3 +101,9 @@ in place. This change does not activate or reschedule that external checker.
 
 The older ECMWF FAQ's example thresholds are not applied as universal constants.
 This collector derives B separately from the actual two source messages.
+
+Operational maintenance note: the decoder setup now probes the existing system
+binding, bounds apt update/install and checks the import afterward. No numerical
+policy change is made by that setup change. Missing proof continues to reject
+the affected interval; valid independent fields remain usable. Full readiness
+and publication status are deliberately separate.

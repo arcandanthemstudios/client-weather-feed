@@ -20,8 +20,12 @@ export function makeCollectionReceipt(files, env, now = new Date().toISOString()
   const records = capture.records ?? [];
   const items = records.map(record => {
     const model = feed.summary.models?.find(m => m.model === record.requested_model);
+    const readiness = feed.readiness_at_generation?.models?.find(m => m.model === record.requested_model);
     return { id: record.requested_model, collected: record.http_status === 200 && !!record.raw_response,
-      validated_at_collection: !!model && !model.error && model.complete_future_required_variables === true,
+      validated_at_collection: readiness?.usable === true && model?.returned_value_checks_passed === true &&
+        model?.complete_future_required_variables === true && !model.error,
+      complete_future_required_variables: model?.complete_future_required_variables === true,
+      returned_value_checks_passed: model?.returned_value_checks_passed === true,
       received_at_utc: record.received_at_utc ?? null,
       used_in_report: null, use_reason: 'Only the report consumer can record actual use.' };
   });
