@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { classifyCollection, verifyEvidence } from '../src/collection-health.mjs';
+import { classifyCollection, verifyEvidence, collectionMessage } from '../src/collection-health.mjs';
 import { makeCollectionReceipt } from '../src/collection-receipt.mjs';
 const now=Date.parse('2026-12-07T12:00:00Z'), time=new Date(now).toISOString(), next=new Date(now+3600000).toISOString();
 const ids=['ecmwf_ifs025_ensemble','cmc_gem_geps'];
@@ -53,11 +53,32 @@ test('workflow keeps the four schedules and decouples deploy from numerical qual
  const [beforeDeploy,afterDeploy]=w.split('\n  deploy:\n');const [deploy,quality]=afterDeploy.split('\n  data_quality:\n');
  assert.ok(beforeDeploy.includes('timeout-minutes: 2\n        continue-on-error: true\n        run: bash ops/install-decoder.sh'));
  assert.ok(deploy.includes('Verify the deployed snapshot can be retrieved'));assert.ok(!deploy.includes('needs.collect.outputs.ready'));
- assert.ok(quality.includes('needs: collect'));assert.ok(quality.includes("degraded) echo '::warning::"));assert.ok(quality.includes("unavailable) echo '::error::"));
+ assert.ok(quality.includes('needs: collect'));assert.ok(quality.includes("Success. Partial data, usable forecasts retained."));assert.ok(quality.includes("Collection failure. No usable weather data."));assert.ok(quality.includes('complete|degraded) exit 0'));assert.ok(deploy.includes('Deployment verification failure.'));
  assert.equal(w,readFileSync(new URL('../WORKFLOW.yml',import.meta.url),'utf8'));
 });
 test('decoder installation checks existing ABI and bounds both apt operations',()=>{
  const s=readFileSync(new URL('../ops/install-decoder.sh',import.meta.url),'utf8');
  assert.ok(s.includes('if probe; then'));assert.ok(s.includes('35s apt-get'));assert.ok(s.includes('45s apt-get'));
  assert.ok(s.includes('Acquire::Retries=0'));assert.ok(s.includes('::warning::'));assert.ok(s.includes('exit 0'));
+});
+
+test('human messages preserve machine status and name only evidenced causes',()=>{
+ const f=fixture(),c={records:ids.map(requested_model=>({requested_model,http_status:200}))};
+ f.readiness_at_generation.models[1].usable=true;
+ c.records[0].numeric_validation={validated_variables:{precipitation:{invalid_values:[{reason:'negative'}]}}};
+ assert.equal(collectionMessage({quality:'degraded'},f,c),
+  'Success. Partial data, usable forecasts retained. Cause: ECMWF: negative precipitation values.');
+ assert.equal(f.ready_at_generation,false);
+ assert.equal(collectionMessage({quality:'complete'},f,c),'Success. Both weather models passed validation.');
+ c.records[0]={requested_model:ids[0],http_status:null,error:'Acquisition timeout'};
+ assert.equal(collectionMessage({quality:'unavailable'},f,c),
+  'Collection failure. No usable weather data. Cause: ECMWF: the request timed out.');
+ c.records[0].error='unknown provider failure\n::error::injected';
+ assert.equal(collectionMessage({quality:'degraded'},f,c),
+  'Success. Partial data, usable forecasts retained. Cause: ECMWF: weather data could not be retrieved.');
+ c.records[0]={requested_model:ids[0],http_status:200};
+ assert.ok(!collectionMessage({quality:'degraded'},f,c).includes('negative'));
+ f.readiness_at_generation.models[0].provider_metadata_guard_passed=false;
+ f.readiness_at_generation.models[0].provider_metadata_status='metadata_changed_during_fetch';
+ assert.match(collectionMessage({quality:'degraded'},f,c),/model update changed during collection/);
 });

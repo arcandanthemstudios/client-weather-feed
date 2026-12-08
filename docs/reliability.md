@@ -86,3 +86,10 @@ kill grace) and the workflow step has a two-minute limit. Decoder failure is
 visible and does not authorize corrections or block independent collection.
 Caching installed system packages across ephemeral runner versions is avoided
 until measured benefit and ABI compatibility justify it.
+
+Human-facing annotations and job summaries use short sentences stating the
+result and detected cause, when supported by the evidence. Incomplete data do
+not imply publication failed. A successful deployment is stated only after
+retrieval verification. The machine values complete/degraded/unavailable,
+strict readiness and watchdog criteria remain unchanged. GitHub's own native
+email subject and job result labels are separate from these messages.

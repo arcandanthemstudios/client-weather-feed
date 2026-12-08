@@ -43,6 +43,7 @@ jobs:
       generated_at_utc: ${{ steps.collect.outputs.generated_at_utc }}
       pages_artifact_name: ${{ steps.pages_package.outputs.artifact_name }}
       data_quality: ${{ steps.collection_health.outputs.data_quality }}
+      quality_message: ${{ steps.collection_health.outputs.quality_message }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
@@ -57,6 +58,7 @@ jobs:
         continue-on-error: true
         run: bash ops/install-decoder.sh
       - name: Run offline validation tests
+        id: offline_validation
         run: |
           npm test
           /usr/bin/python3 -m unittest discover -s ops -p 'test_*.py' -v
@@ -73,6 +75,7 @@ jobs:
         id: collect
         run: npm run build
       - name: Record collection provenance without claiming report consumption
+        id: receipt
         env:
           COLLECTOR_SLOT_UTC: ${{ inputs.collection_slot }}
         run: node src/collection-receipt.mjs
@@ -92,6 +95,22 @@ jobs:
           name: ${{ steps.pages_package.outputs.artifact_name }}
           path: _site
           retention-days: 1
+      - name: Explain collection or validation failure
+        if: failure()
+        env:
+          TEST_RESULT: ${{ steps.offline_validation.outcome }}
+          RECEIPT_RESULT: ${{ steps.receipt.outcome }}
+          INTEGRITY_RESULT: ${{ steps.collection_health.outcome }}
+        run: |
+          if [[ "$TEST_RESULT" == failure ]]; then
+            message='Validation failure. Validation tests did not pass.'
+          elif [[ "$RECEIPT_RESULT" == failure || "$INTEGRITY_RESULT" == failure ]]; then
+            message='Validation failure. Evidence could not pass integrity checks.'
+          else
+            message='Collection failure. The weather collection or upload could not finish.'
+          fi
+          printf '::error::%s\n' "$message"
+          printf '\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: collect
@@ -153,6 +172,26 @@ jobs:
           }
           throw new Error(last);
           NODE
+      - name: Explain website publication result
+        if: success() || failure()
+        env:
+          PUBLICATION_RESULT: ${{ steps.deployment.outcome }}
+          JOB_RESULT: ${{ job.status }}
+        run: |
+          if [[ "$JOB_RESULT" == success ]]; then
+            message='Success. Website published and verified.'
+            printf '%s\n' "$message"
+          elif [[ "$PUBLICATION_RESULT" == success ]]; then
+            message='Deployment verification failure. Website published, but the latest update could not be verified.'
+            printf '::error::%s\n' "$message"
+          elif [[ "$PUBLICATION_RESULT" == failure ]]; then
+            message='Deployment failure. Website could not be published.'
+            printf '::error::%s\n' "$message"
+          else
+            message='Deployment failure. Website publication could not start.'
+            printf '::error::%s\n' "$message"
+          fi
+          printf '\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
   data_quality:
     needs: collect
     runs-on: ubuntu-latest
@@ -161,10 +200,13 @@ jobs:
       - name: Report weather-data quality separately from deployment
         env:
           DATA_QUALITY: ${{ needs.collect.outputs.data_quality }}
+          QUALITY_MESSAGE: ${{ needs.collect.outputs.quality_message }}
         run: |
           case "$DATA_QUALITY" in
-            complete) echo 'Complete base ensemble readiness; optional sources remain independent.' ;;
-            degraded) echo '::warning::Weather data degraded: useful validated forecast fields remain; full ensemble readiness is false.' ;;
-            unavailable) echo '::error::No usable validated forecast fields were collected.'; exit 1 ;;
-            *) echo '::error::Missing or invalid data-quality classification.'; exit 1 ;;
+            complete) message=${QUALITY_MESSAGE:-Success. Both weather models passed validation.}; printf '%s\n' "$message" ;;
+            degraded) message=${QUALITY_MESSAGE:-Success. Partial data, usable forecasts retained.}; printf '::warning::%s\n' "$message" ;;
+            unavailable) message=${QUALITY_MESSAGE:-Collection failure. No usable weather data.}; printf '::error::%s\n' "$message" ;;
+            *) message='Validation failure. Data quality could not be determined.'; printf '::error::%s\n' "$message" ;;
           esac
+          printf '\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+          case "$DATA_QUALITY" in complete|degraded) exit 0 ;; *) exit 1 ;; esac

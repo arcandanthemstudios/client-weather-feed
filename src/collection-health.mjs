@@ -62,6 +62,59 @@ export function classifyCollection(feed, supplement, now) {
   return { quality: usable.length ? 'degraded' : 'unavailable', usable_sources: usable };
 }
 
+// Human-facing text only. All machine status codes and readiness checks are unchanged.
+// Describe detected defects, not a guessed upstream root cause. Only fixed phrases
+// and approved model labels can enter annotations, outputs or summaries.
+export function collectionMessage(result, feed, capture) {
+  if (result.quality === 'complete') return 'Success. Both weather models passed validation.';
+  if (!['degraded', 'unavailable'].includes(result.quality)) return 'Validation failure. Data quality could not be determined.';
+  const reasons = [];
+  for (const c of feed.readiness_at_generation.models) {
+    if (c.usable === true) continue;
+    const model = c.model === 'ecmwf_ifs025_ensemble' ? 'ECMWF' : 'Canadian GEPS';
+    const m = feed.summary.models.find(x => x.model === c.model);
+    const r = capture.records.find(x => x.requested_model === c.model);
+    const causes = [];
+    const vars = r?.numeric_validation?.validated_variables ?? {};
+    const bad = (field, reason) => vars[field]?.invalid_values?.some(v => v.reason === reason);
+    const problems = field => m?.variables?.[field]?.problems ?? [];
+    if (r?.http_status !== 200) {
+      const error = typeof r?.error === 'string' ? r.error : '';
+      if (/timed?\s*out|timeout/i.test(error)) causes.push('the request timed out');
+      else if (Number.isInteger(r?.http_status) && r.http_status >= 400 && r.http_status <= 599)
+        causes.push('the provider returned HTTP ' + r.http_status);
+      else causes.push('weather data could not be retrieved');
+    } else {
+      if (bad('precipitation', 'negative') || bad('precipitation', 'unverified_native_negative') ||
+          problems('precipitation').some(p => /^Negative (native precipitation|precipitation;)/.test(p)))
+        causes.push('negative precipitation values');
+      if (bad('wind_speed_10m', 'negative') || problems('wind_speed_10m').some(p => /^Negative wind_speed_10m;/.test(p)))
+        causes.push('negative wind speeds');
+      if (Object.keys(vars).some(k => bad(k, 'non_numeric'))) causes.push('invalid numerical values');
+      if (Object.values(vars).some(v => v.missing_values > 0)) causes.push('missing forecast values');
+      if (Object.values(vars).some(v => v.window_usable === false)) causes.push('incorrect forecast format or incomplete model data');
+      if (!causes.length && m?.error) causes.push('the response did not pass validation');
+      if (!causes.length && c.complete_future_required_variables === false) causes.push('incomplete future forecasts');
+      if (c.provider_metadata_guard_passed === false) {
+        const known = {
+          provider_metadata_stale: 'model update information is out of date',
+          invalid_or_future_metadata: 'invalid model update information',
+          metadata_changed_during_fetch: 'model update changed during collection',
+          provider_update_still_propagating: 'model update was still in progress'
+        };
+        causes.push(known[c.provider_metadata_status] ?? 'model update information could not be verified');
+      }
+      if (c.fresh_acquisition === false) causes.push('the collection is out of date');
+    }
+    if (!causes.length) causes.push('data checks failed; exact cause not established');
+    reasons.push(model + ': ' + [...new Set(causes)].join(', '));
+  }
+  const prefix = result.quality === 'degraded'
+    ? 'Success. Partial data, usable forecasts retained.'
+    : 'Collection failure. No usable weather data.';
+  return prefix + (reasons.length ? ' Cause: ' + reasons.join('; ') + '.' : '');
+}
+
 export function verifyEvidence(files, receipt, env) {
   const names = Object.keys(files).sort();
   require(receipt.schema === 'collector-producer-receipt-v1' && receipt.test_only === false &&
@@ -125,9 +178,12 @@ async function main() {
   const result = classifyCollection(feed,supplement,stamp(receipt.generated_at_utc));
   console.log(JSON.stringify({ data_quality: result.quality, strict_ready: feed.ready_at_generation,
     usable_forecast_source_ids: result.usable_sources, evidence_integrity: 'passed' }));
-  if (process.env.GITHUB_OUTPUT) await fs.appendFile(process.env.GITHUB_OUTPUT,'data_quality='+result.quality+'\n');
+  const message = collectionMessage(result,feed,capture);
+  console.log(message);
+  if (process.env.GITHUB_OUTPUT) await fs.appendFile(process.env.GITHUB_OUTPUT,
+    'data_quality='+result.quality+'\nquality_message='+message+'\n');
   if (process.env.GITHUB_STEP_SUMMARY) await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,
-    '\n## Operational data quality: '+result.quality+'\n\nStrict complete-ensemble readiness: '+feed.ready_at_generation+
-    '. Evidence integrity passed. Publication is checked independently. Optional-source and report-use checks remain separate.\n');
+    '\n## Collection result\n\n'+message+'\n\nEvidence integrity checks passed. Publication is checked separately.\n'+
+    '\nTechnical details: strict ensemble readiness = '+feed.ready_at_generation+'.\n');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();
