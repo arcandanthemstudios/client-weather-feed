@@ -38,6 +38,23 @@ class PrecisionParityTests(unittest.TestCase):
             self.assertEqual(list(self.results(record).values()), [0, 0, 0])
             self.assertEqual(record, before)
 
+    def test_hundredth_hourly_representation_and_failed_proof_parity(self):
+        for base, amount in ((self.fixture, -0.07), (self.hidden, -0.03)):
+            record = copy.deepcopy(base)
+            hour = record['raw_response']['hourly']['precipitation_member44']
+            indices = [int(k.split(':')[1]) for k in self.results(base)]
+            for i in indices:
+                hour[i] = amount
+            self.assertEqual(list(self.results(record).values()), [0, 0, 0])
+            mixed = copy.deepcopy(record)
+            mixed['raw_response']['hourly']['precipitation_member44'][indices[1]] = -0.1
+            self.assertEqual(list(self.results(mixed).values()), [None, None, None])
+            proof = record['precipitation_quality']['proofs']['intervals'][0]
+            proof['error'] = 'decoder failed'
+            self.assertEqual(list(self.results(record).values()), [None, None, None])
+            del proof['current']
+            self.assertEqual(list(self.results(record).values()), [None, None, None])
+
     def test_bad_evidence_is_independently_rejected(self):
         cases = [('member_id', 43), ('paramId', 167), ('units', 'mm'), ('endStep', 39), ('startStep', 33),
                  ('longitude', -75.0), ('packing_error_mm', 0.9), ('accumulation_mm', 7.0),

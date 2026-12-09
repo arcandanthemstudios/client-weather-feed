@@ -12,6 +12,6 @@ The regression tests execute the workflow's actual naming and validation shell s
 
 Official references:
 - https://github.com/actions/upload-pages-artifact/blob/v4/action.yml
-- https://github.com/actions/deploy-pages/blob/v4/action.yml
+- https://github.com/actions/deploy-pages/blob/v5.0.1/action.yml
 - https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/pass-job-outputs
 - https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs

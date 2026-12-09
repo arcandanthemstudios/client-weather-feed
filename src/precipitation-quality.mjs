@@ -6,7 +6,15 @@ const finite = x => typeof x === 'number' && Number.isFinite(x);
 const utc = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?$/.test(s) ? Date.parse(s.endsWith('Z') ? s : s + 'Z') : NaN;
 const key = id => id === 0 ? 'precipitation' : `precipitation_member${String(id).padStart(2, '0')}`;
 const same = (a, b) => finite(a) && finite(b) && Math.abs(a - b) <= EPS;
-export const roundTenth = x => Math.sign(x) * Math.round(Math.abs(x) * 10) / 10;
+const roundAt = (x, scale) => Math.sign(x) * Math.round(Math.abs(x) * scale) / scale;
+export const roundTenth = x => roundAt(x, 10);
+// The native API response is rounded to tenths; hourly responses have also
+// been observed at hundredths. Require ONE representation for all three
+// hours, never an arbitrary tolerance or a different precision per cell.
+function hourlyRepresentation(values, nativeMm) {
+  if (values.length !== 3 || !values.every(finite)) return null;
+  return [1, 2].find(d => values.every(v => same(v, roundAt(nativeMm / 3, 10 ** d)))) ?? null;
+}
 const lon = x => ((x + 180) % 360 + 360) % 360 - 180;
 
 export function inspectNative(record) {
@@ -51,6 +59,7 @@ export function verifyPrecision(record, interval, proof) {
   const run = stableRun(record), end = utc(interval.valid_utc);
   if (run === null || !proof || proof.member_id !== interval.member_id || utc(proof.valid_utc) !== end)
     return reject('missing_matching_precision_evidence');
+  if (Object.hasOwn(proof, 'error')) return reject('decoder_evidence_unavailable');
   const evidence = record.precipitation_quality;
   if (evidence.policy !== PRECIPITATION_POLICY) return reject('unknown_precision_policy');
   const init = new Date(run);
@@ -105,14 +114,16 @@ export function precipitationOverrides(record, timestamps) {
     const overlapping = indices.filter(Number.isInteger);
     if (!overlapping.length) continue;
     const a = record.raw_response.hourly[key(interval.member_id)];
-    const matches = indices.every(i => Number.isInteger(i) && same(a?.[i], roundTenth(interval.native_mm / 3)));
+    const decimals = indices.every(Number.isInteger) ? hourlyRepresentation(indices.map(i => a?.[i]), interval.native_mm) : null;
+    const matches = decimals !== null;
     const proofs = (evidence?.proofs?.intervals ?? []).filter(p => p.member_id === interval.member_id && utc(p.valid_utc) === end);
     const decision = matches && proofs.length === 1 ? verifyPrecision(record, interval, proofs[0]) :
       { accepted: false, reason: matches ? 'missing_unique_precision_evidence' : 'hourly_native_amounts_disagree_or_incomplete' };
     const entry = { ...interval, ...decision, hourly_indices: overlapping };
     if (decision.accepted) {
       for (const i of indices) overrides.set(`${interval.member_id}:${i}`, 0);
-      corrections.push({ ...entry, corrected_native_mm: 0, corrected_hourly_mm: [0, 0, 0],
+      corrections.push({ ...entry, hourly_representation_decimals: decimals,
+        corrected_native_mm: 0, corrected_hourly_mm: [0, 0, 0],
         original_hourly_mm: indices.map(i => a[i]),
         hourly_adjustment_mm: -indices.reduce((s, i) => s + a[i], 0) });
     } else {

@@ -84,7 +84,7 @@ test('Workflow copies match and use Eastern timezone and official Pages artifact
   assert.match(a,/cron: '39 8 \* \* \*'/);
   assert.match(a,/cron: '35 14 \* \* \*'/);
   assert.match(a,/cron: '23 22 \* \* \*'/);
-  assert.match(a,/actions\/deploy-pages@v4/); assert.match(a,/path: _site/);
+  assert.match(a,/actions\/deploy-pages@v5\.0\.1/); assert.match(a,/path: _site/);
   assert.ok(!a.includes('contents: write')); assert.match(a,/retention-days: 1/);
 });
 test('Feed does not forbid the retrieval crawler it is intended to serve', async () => {

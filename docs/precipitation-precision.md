@@ -31,7 +31,12 @@ additional product-resolution safeguard, not a fixed negative-rain cutoff.
 
 The decoded difference must reproduce the native API amount after rounding to
 0.1 mm, and dividing that native amount by three and rounding must reproduce all
-three hourly API values. Evidence must be bound to the current response hashes.
+three hourly API values using one consistent representation (tenths or
+hundredths of a millimeter). Hundredth-mm responses were observed in retained
+live evidence: native -0.2 mm maps to three -0.07 mm hours, and native -0.1 mm
+maps to three -0.03 mm hours. The whole interval, source packing bound, run,
+member, grid and hash checks still apply. Mixed precision or a mismatch in any
+hour is rejected. Accepted adjustments record the matched decimal representation. Evidence must be bound to the current response hashes.
 A duplicate proof, changed metadata, missing source, wrong grid/member/time/unit,
 incomplete interval, unexplained magnitude or mismatch does not qualify.
 
@@ -107,3 +112,11 @@ binding, bounds apt update/install and checks the import afterward. No numerical
 policy change is made by that setup change. Missing proof continues to reject
 the affected interval; valid independent fields remain usable. Full readiness
 and publication status are deliberately separate.
+
+An explicitly failed per-interval decoder record may lack one or both source
+samples. This is unavailable optional evidence, not an invalid file fingerprint.
+Any sample actually claimed still needs its retained file and matching digest;
+a successful-looking record with a missing sample or a corrupt file remains an
+integrity failure. Neither runtime accepts a proof carrying an error. An
+unavailable ecCodes import stops the optional precision acquisition before
+remote range requests. No unconditional clipping is authorized.

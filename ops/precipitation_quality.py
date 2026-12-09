@@ -30,8 +30,8 @@ def key(member):
     return 'precipitation' if member == 0 else f'precipitation_member{member:02d}'
 
 
-def rounded(x):
-    return math.copysign(math.floor(abs(x) * 10 + 0.5) / 10, x)
+def rounded(x, scale=10):
+    return math.copysign(math.floor(abs(x) * scale + 0.5) / scale, x)
 
 
 def longitude(x):
@@ -45,7 +45,7 @@ def require(test):
 
 def verify(record, member, end, native_mm, proof):
     q = record['precipitation_quality']
-    require(q.get('policy') == 'ecmwf-packing-v1')
+    require(q.get('policy') == 'ecmwf-packing-v1' and 'error' not in proof)
     before, after = record['metadata_before']['raw_response'], record['metadata_after']['raw_response']
     for field in ('last_run_initialisation_time', 'last_run_availability_time', 'last_run_modification_time'):
         require(finite(after[field]) and after[field] == before[field])
@@ -116,7 +116,9 @@ def overrides(record, times):
             accepted = False
             try:
                 require(all(i is not None for i in indices))
-                require(all(same(raw['hourly'][key(member)][i], rounded(amount / 3)) for i in indices))
+                values = [raw['hourly'][key(member)][i] for i in indices]
+                require(any(all(same(v, rounded(amount / 3, scale)) for v in values)
+                            for scale in (10, 100)))
                 proofs = [p for p in q.get('proofs', {}).get('intervals', [])
                           if p.get('member_id') == member and stamp(p.get('valid_utc')) == end]
                 require(len(proofs) == 1)

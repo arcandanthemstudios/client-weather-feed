@@ -93,3 +93,10 @@ not imply publication failed. A successful deployment is stated only after
 retrieval verification. The machine values complete/degraded/unavailable,
 strict readiness and watchdog criteria remain unchanged. GitHub's own native
 email subject and job result labels are separate from these messages.
+
+The official artifact and Pages actions have been updated to Node 24 versions
+(upload-artifact 7.0.2, upload-pages-artifact 5.0.0, configure-pages 6.0.0,
+deploy-pages 5.0.1). Both setup-node steps select Node 24. Genuine integrity
+failures stop publication and may retain a separate one-day
+collector-diagnostics archive, never the normal collector-evidence name.
+No native schedule or external-service activation changes are made.

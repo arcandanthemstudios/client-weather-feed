@@ -125,3 +125,29 @@ test('Decoder failure retains raw data and rejection instead of silently clampin
   assert.equal(result.numerical_retry.performed, true);
   assert.equal(result.numeric_validation.validated_variables.precipitation.usable, false);
 });
+
+test('observed hundredth-mm hourly values are reproduced for all three hours with verified source proof',()=>{
+ for(const [nativeMm,hourly] of [[-0.2,-0.07],[-0.1,-0.03]]){
+  const {r,indices}=fixture(nativeMm);
+  indices.forEach(i=>{r.raw_response.hourly.precipitation_member44[i]=hourly;});
+  const before=JSON.stringify(r),p=quality(r);
+  assert.equal(p.usable,true);
+  assert.equal(p.quality.adjusted_intervals,1);
+  assert.equal(p.quality.corrections[0].hourly_representation_decimals,2);
+  assert.ok(indices.every(i=>p.arrays[44][i]===0));
+  assert.equal(JSON.stringify(r),before);
+ }
+});
+test('mixed precision, missing proof or decoder error never authorizes an adjustment',()=>{
+ for(const kind of ['mixed','wrong','missing','error','partial']){
+  const {r,indices,interval}=fixture(-0.2);
+  indices.forEach(i=>{r.raw_response.hourly.precipitation_member44[i]=-0.07;});
+  if(kind==='mixed') r.raw_response.hourly.precipitation_member44[indices[1]]=-0.1;
+  if(kind==='wrong') r.raw_response.hourly.precipitation_member44[indices[1]]=-0.06;
+  if(kind==='missing') r.precipitation_quality.proofs.intervals=[];
+  if(kind==='error') interval.error='decoder failed';
+  if(kind==='partial'){interval.error='later source missing';delete interval.current;}
+  const p=quality(r);assert.equal(p.usable,false);assert.equal(p.quality.adjusted_intervals,0);
+  assert.ok(indices.every(i=>p.arrays[44][i]===null));
+ }
+});

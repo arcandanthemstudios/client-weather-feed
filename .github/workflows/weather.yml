@@ -52,7 +52,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install ECMWF precision decoder
         timeout-minutes: 2
         continue-on-error: true
@@ -83,14 +83,22 @@ jobs:
         id: collection_health
         run: node src/collection-health.mjs
       - name: Retain full evidence separately from the public site
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: collector-evidence
           path: _evidence/
           retention-days: 1
           if-no-files-found: error
+      - name: Retain failed integrity-check diagnostics
+        if: failure() && steps.collection_health.outcome == 'failure'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: collector-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: _evidence/
+          retention-days: 1
+          if-no-files-found: warn
       - name: Upload only the generated public weather site
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5.0.0
         with:
           name: ${{ steps.pages_package.outputs.artifact_name }}
           path: _site
@@ -134,16 +142,16 @@ jobs:
             exit 1
           fi
       - name: Verify Pages configuration
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6.0.0
       - name: Deploy the weather feed
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5.0.1
         with:
           artifact_name: ${{ needs.collect.outputs.pages_artifact_name }}
       - name: Set up Node.js for public-feed verification
         uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Verify the deployed snapshot can be retrieved
         env:
           SITE_URL: ${{ steps.deployment.outputs.page_url }}

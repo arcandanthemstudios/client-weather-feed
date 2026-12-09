@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, promises as fs } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
-import { classifyCollection, verifyEvidence, collectionMessage } from '../src/collection-health.mjs';
+import { classifyCollection, verifyEvidence, collectionMessage, verifyRetainedPrecision } from '../src/collection-health.mjs';
 import { makeCollectionReceipt } from '../src/collection-receipt.mjs';
 const now=Date.parse('2026-12-07T12:00:00Z'), time=new Date(now).toISOString(), next=new Date(now+3600000).toISOString();
 const ids=['ecmwf_ifs025_ensemble','cmc_gem_geps'];
@@ -81,4 +83,31 @@ test('human messages preserve machine status and name only evidenced causes',()=
  f.readiness_at_generation.models[0].provider_metadata_guard_passed=false;
  f.readiness_at_generation.models[0].provider_metadata_status='metadata_changed_during_fetch';
  assert.match(collectionMessage({quality:'degraded'},f,c),/model update changed during collection/);
+});
+
+test('decoder errors without files do not fail integrity or imply a correction',async()=>{
+ const dir=await fs.mkdtemp(join(tmpdir(),'weather-evidence-'));
+ try {
+  const capture=proof=>({records:[{precipitation_quality:{proofs:{intervals:[proof]}}}]});
+  const base={member_id:5,valid_utc:next};
+  await verifyRetainedPrecision(capture({...base,error:'ModuleNotFoundError: ecCodes unavailable'}),dir);
+  await assert.rejects(verifyRetainedPrecision(capture(base),dir),/Missing claimed/);
+  await assert.rejects(verifyRetainedPrecision(capture({...base,error:'',previous:{}}),dir),/Invalid precision failure/);
+  await assert.rejects(verifyRetainedPrecision(capture({...base,error:'decoder unavailable',previous:{}}),dir),/Invalid precision source digest/);
+  const bytes=Buffer.from('synthetic retained sample bytes'),hash=createHash('sha256').update(bytes).digest('hex');
+  const folder=join(dir,'ecmwf-precision');await fs.mkdir(folder);
+  const file=join(folder,hash+'.grib2');const previous={sha256:hash};
+  await assert.rejects(verifyRetainedPrecision(capture({...base,error:'later request failed',previous}),dir),/ENOENT/);
+  await fs.writeFile(file,bytes);
+  await verifyRetainedPrecision(capture({...base,error:'later request failed',previous}),dir);
+  await assert.rejects(verifyRetainedPrecision(capture({...base,previous}),dir),/Missing claimed/);
+  await fs.writeFile(file,'corrupted');
+  await assert.rejects(verifyRetainedPrecision(capture({...base,error:'later request failed',previous}),dir),/hash mismatch/);
+ } finally {await fs.rm(dir,{recursive:true,force:true});}
+});
+test('all four maintained Actions and collector scripts use Node 24; failed evidence cannot look like the production artifact',()=>{
+ const w=readFileSync(new URL('../.github/workflows/weather.yml',import.meta.url),'utf8');
+ for(const a of ['actions/upload-artifact@v7.0.2','actions/upload-pages-artifact@v5.0.0','actions/configure-pages@v6.0.0','actions/deploy-pages@v5.0.1']) assert.ok(w.includes(a));
+ assert.equal((w.match(/node-version: '24'/g)||[]).length,2);
+ assert.match(w,/name: collector-diagnostics-/);assert.match(w,/if: failure\(\) && steps\.collection_health\.outcome == 'failure'/);
 });

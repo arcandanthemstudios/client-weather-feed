@@ -160,6 +160,9 @@ if __name__ == '__main__':
         raw = sys.stdin.buffer.read(65537)
         if len(raw) > 65536:
             raise ValueError('Oversized precision request')
+        # Fail before any remote byte-range requests when the optional decoder
+        # is missing. The JS consumer still records the unavailable proof.
+        import eccodes
         print(json.dumps(run_request(json.loads(raw)), allow_nan=False))
     except Exception as exc:
         print(json.dumps({'status': 'unavailable', 'intervals': [], 'error': type(exc).__name__ + ': ' + str(exc)[:160]}))

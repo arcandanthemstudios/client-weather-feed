@@ -146,12 +146,24 @@ export function verifyEvidence(files, receipt, env) {
   return { capture, feed, supplement };
 }
 
-async function verifyRetainedPrecision(capture, directory) {
+export async function verifyRetainedPrecision(capture, directory) {
   const hashes = new Set();
   for (const record of capture.records) {
     for (const r of [record, ...(record.numerical_attempts ?? []).map(a => a.record)]) {
       for (const proof of r?.precipitation_quality?.proofs?.intervals ?? []) {
-        for (const sample of [proof.previous, proof.current]) {
+        require(proof && typeof proof === 'object' && !Array.isArray(proof), 'Invalid precision evidence record');
+        const failed = Object.hasOwn(proof, 'error');
+        if (failed) require(typeof proof.error === 'string' && proof.error.trim().length > 0,
+          'Invalid precision failure evidence');
+        // A failed decoder may have no sample, or may have saved the earlier
+        // sample before the later request failed. Missing proof is not a bad
+        // file hash. Every sample actually claimed must still be checked.
+        for (const part of ['previous', 'current']) {
+          if (!Object.hasOwn(proof, part)) {
+            require(failed, 'Missing claimed precision source sample');
+            continue;
+          }
+          const sample = proof[part];
           require(/^[a-f0-9]{64}$/.test(sample?.sha256 ?? ''), 'Invalid precision source digest');
           hashes.add(sample.sha256);
         }
