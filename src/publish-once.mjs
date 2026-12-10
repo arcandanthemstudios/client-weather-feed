@@ -6,12 +6,13 @@ import { makeFeed, writeSite, renderText } from './static-feed.mjs';
 import { readPreviousPublishedCycles } from './cycle-timing.mjs';
 const out = process.argv[2] ?? '_site';
 let capture;
+const collectionStarted = iso(Date.now());
 // Read the prior publication alongside acquisition; failure never blocks weather data.
 const priorCycles = readPreviousPublishedCycles();
 try { capture = await collect(); }
 catch (error) {
   const now = iso(Date.now());
-  capture = { capture_schema: 'philly-ensemble-collector-v1', saved_at_utc: now,
+  capture = { capture_schema: 'philly-ensemble-collector-v1', started_at_utc: collectionStarted, saved_at_utc: now,
     records: Object.keys(MODELS).map(model => ({ requested_model: model,
       requested_coordinates: [TARGET.latitude, TARGET.longitude], status: 'access_failed',
       error: String(error?.message ?? error).slice(0,200), http_status: null })) };
@@ -37,5 +38,9 @@ try {
   await (await import('./supplement.mjs')).main();
   await (await import('./source-checks.mjs')).main();
 } catch (error) { console.error('Supplement unavailable: '+String(error.message).slice(0,180)); }
+// Base acquisition and completion of the additional sources are different events.
+await fs.writeFile('_evidence/collection-finished.json', JSON.stringify({
+  schema: 'collector-completion-v1', capture_saved_at_utc: capture.saved_at_utc,
+  collection_completed_at_utc: iso(Date.now()) }));
 // The independent operational quality job distinguishes degraded data from unavailable data.
 // Deployment checks publication only; strict ensemble readiness remains unchanged.

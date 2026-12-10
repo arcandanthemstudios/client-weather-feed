@@ -60,5 +60,10 @@ test('Raw evidence is retained outside the published Pages directory', async () 
   assert.ok(workflow.includes('path: _evidence/'));
   assert.ok(workflow.includes('path: _site'));
   assert.ok(workflow.includes("status.schema !== 'client-ensemble-pages-v1'"));
-  assert.ok(!workflow.includes('contents: write'));
+  const [weatherJobs, historyJob] = workflow.split('\n  save_history:\n');
+  assert.ok(!weatherJobs.includes('contents: write'));
+  assert.ok(historyJob.includes('contents: write'));
+  assert.ok(historyJob.includes('node src/persist-model-history.mjs'));
+  assert.ok(historyJob.includes('persist-credentials: false'));
+  assert.ok(!historyJob.includes('path: _evidence'));
 });

@@ -27,6 +27,14 @@ Public status and data use `client-ensemble-pages-v1`. Internal evidence retains
 
 Full `capture.json`, `validated.json`, `supplement.json` and `collection-receipt.json` are kept in the short-lived `collector-evidence` workflow artifact, not the Pages directory. A failed or missing supplement does not erase valid base data. A producer receipt records collection and validation, never actual report consumption.
 
+Compact model timing and validation records are also retained on the separate
+`model-history` branch, with one immutable file per collection run and attempt
+and no automatic expiry. Failed test or collection attempts are recorded when
+the runner can produce the record. Cancellation, runner loss or a history write
+failure can still leave a gap. The independent `save_history` job reports saving
+failures without blocking publication of valid weather data. See
+[the timing history policy](docs/model-history.md) for recorded fields and limits.
+
 This is data minimization, not anonymity. Repository source, commit history and artifact permissions remain separate. Artifacts in a public repository are not private. Never publish confidential location information, personal calendars, private report receipts or credentials here.
 
 ## Collection age is not forecast lifetime

@@ -19,6 +19,31 @@ test('a new download of the same cycle does not establish a new forecast',()=>{
  assert.equal(c.newer_nominal_reference_elapsed,true);assert.equal(c.per_value_initialization_verified,false);
  assert.match(cycleMessage(c),/not a new model cycle/);
 });
+test('equivalent UTC timestamp spellings do not count as revised cycle metadata',()=>{
+ const equivalent=['2026-12-09T15:10:24Z','2026-12-09T15:10:24.0Z','2026-12-09T15:10:24.000Z'];
+ for(const current of equivalent)for(const previousAvailable of equivalent)for(const previousModified of equivalent){
+  const p=previous('2026-12-09T06:00:00.000Z',previousAvailable);
+  p.models[0].modified_utc=previousModified;
+  assert.equal(describeCycle(model('2026-12-09T06:00:00Z',current),p,now).cycle_comparison,
+   'same_cycle_reported',`${current}; ${previousAvailable}; ${previousModified}`);
+ }
+});
+test('a real change to either availability or modification remains a metadata revision',()=>{
+ for(const field of ['available_utc','modified_utc']){
+  const p=previous('2026-12-09T06:00:00Z','2026-12-09T15:10:24.000Z');
+  p.models[0][field]='2026-12-09T15:10:23.999Z';
+  const c=describeCycle(model(),p,now);
+  assert.equal(c.cycle_comparison,'same_cycle_metadata_changed',field);
+  assert.equal(c.per_value_initialization_verified,false);
+ }
+});
+test('invalid prior timestamps cannot establish an unchanged cycle',()=>{
+ for(const field of ['initialization_utc','available_utc','modified_utc','received_utc']){
+  const p=previous('2026-12-09T06:00:00Z','2026-12-09T15:10:24Z');
+  p.models[0][field]='invalid';
+  assert.equal(describeCycle(model(),p,now).cycle_comparison,'no_verified_prior_publication',field);
+ }
+});
 test('metadata advance, regression and revised same cycle remain separate',()=>{
  assert.equal(describeCycle(model(),previous(),now).cycle_comparison,'newer_cycle_reported');
  assert.equal(describeCycle(model('2026-12-09T00:00:00Z','2026-12-09T11:01:13Z'),

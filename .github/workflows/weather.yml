@@ -44,6 +44,7 @@ jobs:
       pages_artifact_name: ${{ steps.pages_package.outputs.artifact_name }}
       data_quality: ${{ steps.collection_health.outputs.data_quality }}
       quality_message: ${{ steps.collection_health.outputs.quality_message }}
+      history_artifact_id: ${{ steps.history_upload.outputs.artifact-id }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
@@ -82,6 +83,28 @@ jobs:
       - name: Check evidence integrity and classify data quality
         id: collection_health
         run: node src/collection-health.mjs
+      - name: Record model timing and collection failures
+        id: history_record
+        if: always()
+        continue-on-error: true
+        env:
+          OFFLINE_VALIDATION_RESULT: ${{ steps.offline_validation.outcome }}
+          COLLECT_RESULT: ${{ steps.collect.outcome }}
+          RECEIPT_RESULT: ${{ steps.receipt.outcome }}
+          INTEGRITY_RESULT: ${{ steps.collection_health.outcome }}
+          DATA_QUALITY: ${{ steps.collection_health.outputs.data_quality }}
+          COLLECTOR_SLOT_UTC: ${{ inputs.collection_slot }}
+        run: node src/model-history.mjs
+      - name: Hand off the compact timing record
+        id: history_upload
+        if: always() && steps.history_record.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: model-timing-${{ github.run_id }}-${{ github.run_attempt }}
+          path: _history/model-timing.json
+          retention-days: 30
+          if-no-files-found: error
       - name: Retain full evidence separately from the public site
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -218,3 +241,45 @@ jobs:
           esac
           printf '\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
           case "$DATA_QUALITY" in complete|degraded) exit 0 ;; *) exit 1 ;; esac
+
+  save_history:
+    needs: collect
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out the collection code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js for history retention
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Check the timing record handoff
+        env:
+          HISTORY_ARTIFACT_ID: ${{ needs.collect.outputs.history_artifact_id }}
+        run: |
+          if [[ ! "$HISTORY_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::error::History saving failed. No timing record was handed off.'
+            exit 1
+          fi
+      - name: Retrieve this collection attempt's timing record
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.collect.outputs.history_artifact_id }}
+          path: _history
+          merge-multiple: true
+      - name: Save timing history without an expiry date
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node src/persist-model-history.mjs
+      - name: Explain history saving failure
+        if: failure()
+        run: |
+          message='History saving failed. Weather publication is checked separately; the compact record may still be available in the timing artifact for 30 days.'
+          printf '::error::%s\n' "$message"
+          printf '\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"

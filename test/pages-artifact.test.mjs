@@ -94,5 +94,22 @@ test('Retry repair retains evidence, approved schedule and safety checks', () =>
   assert.ok(workflow.includes('EXPECTED_BUILD: ${{ needs.collect.outputs.generated_at_utc }}'));
   assert.ok(workflow.includes('cancel-in-progress: false'));
   assert.ok(!workflow.includes('overwrite: true'));
-  assert.ok(!workflow.includes('contents: write'));
+  assert.ok(!workflow.split('\n  save_history:\n')[0].includes('contents: write'));
+});
+
+test('History handoff rejects a missing record and uses the collection artifact across retries', () => {
+  const name = 'Check the timing record handoff';
+  assert.equal(execute(name, { HISTORY_ARTIFACT_ID: '12345', GITHUB_RUN_ATTEMPT: '3' }).status, 0);
+  for (const value of ['', '0', '12/34', '12345\n67890'])
+    assert.notEqual(execute(name, { HISTORY_ARTIFACT_ID: value }).status, 0);
+  assert.ok(step("Retrieve this collection attempt's timing record")
+    .includes('artifact-ids: ${{ needs.collect.outputs.history_artifact_id }}'));
+  for (const name of ['Record model timing and collection failures', 'Hand off the compact timing record']) {
+    assert.ok(step(name).includes('if: always()'));
+    assert.ok(step(name).includes('continue-on-error: true'));
+  }
+  const [weather, history] = workflow.split('\n  save_history:\n');
+  assert.ok(!weather.includes('contents: write'));
+  assert.equal((history.match(/contents: write/g) ?? []).length, 1);
+  assert.ok(history.includes('if: always() && !cancelled()'));
 });

@@ -108,6 +108,6 @@ test('decoder errors without files do not fail integrity or imply a correction',
 test('all four maintained Actions and collector scripts use Node 24; failed evidence cannot look like the production artifact',()=>{
  const w=readFileSync(new URL('../.github/workflows/weather.yml',import.meta.url),'utf8');
  for(const a of ['actions/upload-artifact@v7.0.2','actions/upload-pages-artifact@v5.0.0','actions/configure-pages@v6.0.0','actions/deploy-pages@v5.0.1']) assert.ok(w.includes(a));
- assert.equal((w.match(/node-version: '24'/g)||[]).length,2);
+ assert.equal((w.match(/node-version: '24'/g)||[]).length,3);
  assert.match(w,/name: collector-diagnostics-/);assert.match(w,/if: failure\(\) && steps\.collection_health\.outcome == 'failure'/);
 });

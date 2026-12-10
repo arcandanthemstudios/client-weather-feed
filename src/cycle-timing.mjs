@@ -102,8 +102,9 @@ export function describeCycle(model, prior, builtAt) {
       stamp(old[0].available_utc)+SETTLE>stamp(old[0].received_utc))
     return {...fields,state:'provider_cycle_reported',cycle_comparison:'no_verified_prior_publication'};
   const prev=old[0],before=stamp(prev.initialization_utc);
+  // Compare instants, not equivalent UTC spellings such as Z and .000Z.
   let comparison=init>before?'newer_cycle_reported':init<before?'older_cycle_reported':
-    c.available_utc!==prev.available_utc||c.modified_utc!==prev.modified_utc?'same_cycle_metadata_changed':'same_cycle_reported';
+    avail!==stamp(prev.available_utc)||stamp(c.modified_utc)!==stamp(prev.modified_utc)?'same_cycle_metadata_changed':'same_cycle_reported';
   return {...fields,state:comparison==='older_cycle_reported'?'provider_metadata_requires_review':'provider_cycle_reported',
     cycle_comparison:comparison,prior_published_build_utc:iso(oldBuild),previous_initialization_utc:prev.initialization_utc};
 }
