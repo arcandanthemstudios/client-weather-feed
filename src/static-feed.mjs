@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { MODELS, iso, parseUTC, summarizeCapture, serveState, textFeed } from './core.mjs';
 import { publicView } from './public-view.mjs';
+import { describeCycle, cycleMessage } from './cycle-timing.mjs';
 import { MAX_ACQUISITION_AGE_MINUTES, ACQUISITION_NOTICE, POLICY_VERSION } from './freshness-policy.mjs';
 export const MAX_AGE_MINUTES = MAX_ACQUISITION_AGE_MINUTES;
 const htmlEscape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -15,6 +16,7 @@ export function makeFeed(capture, now = Date.now(), { testOnly = false } = {}) {
   // Neutral display labels do not change the target or source-data provenance.
   summary.target = { ...summary.target, label: 'Configured forecast target' };
   const readiness = serveState(summary, now, MAX_AGE_MINUTES);
+  const provider_cycle_timing = summary.models.map(m => describeCycle(m,capture.previous_published_cycle_snapshot,now));
   const model_deadlines = readiness.models.map(check => {
     const model = summary.models.find(m => m.model === check.model);
     const received = model?.received_at_utc;
@@ -31,7 +33,7 @@ export function makeFeed(capture, now = Date.now(), { testOnly = false } = {}) {
     expiry_semantics: 'acquisition_age_only_not_forecast_validity',
     use_policy_version: POLICY_VERSION,
     max_acquisition_age_minutes: MAX_AGE_MINUTES, model_deadlines,
-    readiness_at_generation: readiness, summary,
+    readiness_at_generation: readiness, summary, provider_cycle_timing,
     consumer_rule: 'This is a static snapshot. expires_at_utc is a compatibility alias for acquisition_fresh_until_utc. ' + ACQUISITION_NOTICE + ' Validate source issue/observation times, requested coverage and newer evidence. Never call dated data fresh, never use test_only data, and freshly recheck alerts.',
     per_value_model_initialization_verified: false,
     same_run_comparison_permitted: false,
@@ -49,6 +51,8 @@ export function renderText(feed) {
     `Status AT GENERATION: ${feed.status_at_generation}`,
     `Fresh acquisition window ends: ${feed.acquisition_fresh_until_utc ?? feed.expires_at_utc ?? 'UNVERIFIED'}`,
     ACQUISITION_NOTICE,
+    'Model update timing (separate from download freshness):',
+    ...(feed.provider_cycle_timing??[]).map(cycleMessage), '',
     'Collected is not used: the report must record which evidence actually supported its claims.', '',
     textFeed(feed.summary, feed.readiness_at_generation)
       .replace(/^[^\n]*ensemble supplement[^\n]*/,
@@ -83,7 +87,8 @@ export async function writeSite(directory, capture, feed) {
     expires_at_utc: feed.expires_at_utc, model_deadlines: feed.model_deadlines,
     acquisition_fresh_until_utc: feed.acquisition_fresh_until_utc,
     expiry_semantics: feed.expiry_semantics, use_policy_version: feed.use_policy_version,
-    consumer_rule: feed.consumer_rule, per_value_model_initialization_verified: false };
+    consumer_rule: feed.consumer_rule, provider_cycle_timing: feed.provider_cycle_timing,
+    per_value_model_initialization_verified: false };
   // Overwrite the legacy download URL with a notice, rather than leaving old data there.
   const raw = { schema: 'client-ensemble-capture-notice-v1', test_only: feed.test_only,
     generated_at_utc: feed.generated_at_utc, raw_responses_published: false,

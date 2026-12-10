@@ -3,8 +3,11 @@ import { promises as fs } from 'node:fs';
 import { collect } from './collect.mjs';
 import { MODELS, TARGET, iso } from './core.mjs';
 import { makeFeed, writeSite, renderText } from './static-feed.mjs';
+import { readPreviousPublishedCycles } from './cycle-timing.mjs';
 const out = process.argv[2] ?? '_site';
 let capture;
+// Read the prior publication alongside acquisition; failure never blocks weather data.
+const priorCycles = readPreviousPublishedCycles();
 try { capture = await collect(); }
 catch (error) {
   const now = iso(Date.now());
@@ -14,6 +17,7 @@ catch (error) {
       error: String(error?.message ?? error).slice(0,200), http_status: null })) };
 }
 capture.execution_location = 'github_actions_once';
+capture.previous_published_cycle_snapshot = await priorCycles;
 const feed = makeFeed(capture);
 await writeSite(out, capture, feed);
 // Keep full provenance OUTSIDE the directory published by Pages.
@@ -23,7 +27,7 @@ await fs.writeFile('_evidence/capture.json', JSON.stringify(capture));
 await fs.writeFile('_evidence/validated.json', JSON.stringify(feed));
 const status = { generated_at_utc: feed.generated_at_utc, ready_at_generation: feed.ready_at_generation,
   status_at_generation: feed.status_at_generation, expires_at_utc: feed.expires_at_utc,
-  models: feed.readiness_at_generation.models };
+  models: feed.readiness_at_generation.models, provider_cycle_timing: feed.provider_cycle_timing };
 console.log(JSON.stringify(status, null, 2));
 if (process.env.GITHUB_OUTPUT) await fs.appendFile(process.env.GITHUB_OUTPUT, `ready=${feed.ready_at_generation}\ngenerated_at_utc=${feed.generated_at_utc}\n`);
 if (process.env.GITHUB_STEP_SUMMARY) await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,

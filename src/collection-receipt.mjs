@@ -27,6 +27,7 @@ export function makeCollectionReceipt(files, env, now = new Date().toISOString()
       complete_future_required_variables: model?.complete_future_required_variables === true,
       returned_value_checks_passed: model?.returned_value_checks_passed === true,
       received_at_utc: record.received_at_utc ?? null,
+      provider_cycle_timing: feed.provider_cycle_timing?.find(x=>x.model===record.requested_model)??null,
       used_in_report: null, use_reason: 'Only the report consumer can record actual use.' };
   });
   let supplementStatus = 'missing';

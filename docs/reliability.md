@@ -100,3 +100,27 @@ deploy-pages 5.0.1). Both setup-node steps select Node 24. Genuine integrity
 failures stop publication and may retain a separate one-day
 collector-diagnostics archive, never the normal collector-evidence name.
 No native schedule or external-service activation changes are made.
+
+## Model cycle timing versus download freshness
+
+Open-Meteo reports model reference, conversion completion and API availability
+timestamps. These describe provider metadata, not the initialization of every
+value in the rolling forecast series. The 10-minute replication guard remains
+unchanged. For each model, the feed and producer receipt now expose release
+delay, download age relative to the reported reference and availability, the
+earliest provider-recommended recheck, and the next nominal reference time
+(not a release prediction). An elapsed reference time does not prove a model
+is processing or late. A same-cycle download is explicitly distinguished from
+a newer reported cycle, changed metadata on the same cycle and a reported
+regression. Regressions require review; they do not establish latest data.
+
+The collector makes one optional, fixed-origin, five-second, 2 MiB maximum
+read of the previous public snapshot alongside acquisition. Only a compact
+non-test, timestamp-checked model metadata observation is retained, with its
+response hash and retrieval/build times in capture evidence; no previous raw
+forecast, calendar information or coordinates are added. It is a comparison
+to the previous visible publication, not proof that no intervening collection
+exists. Unavailable comparison evidence stays unknown and never changes the
+numerical or operational readiness rules. No automatic rescheduling or retry
+is authorized by these labels. The report must still review actual source
+availability, precise valid times and newer evidence.
