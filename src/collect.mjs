@@ -5,6 +5,10 @@ import { inspectNative, PRECIPITATION_POLICY } from './precipitation-quality.mjs
 import { obtainPrecisionProofs } from './ecmwf-precision.mjs';
 export const FORECAST_ORIGIN = 'https://ensemble-api.open-meteo.com';
 export const META_ORIGIN = 'https://api.open-meteo.com';
+export const CONNECTION_RETRY_DELAYS_MS=Object.freeze([15000,30000,60000,120000]);
+const CONNECTION_FAILURE=/UND_ERR_(CONNECT_TIMEOUT|HEADERS_TIMEOUT|BODY_TIMEOUT|SOCKET)|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|EAI_AGAIN|ENOTFOUND|Acquisition timeout|fetch failed/i;
+export const COLLECTION_SCOPES=Object.freeze(['both','ecmwf_only']);
+export const skippedGEPSRecord=()=>({requested_model:'cmc_gem_geps',status:'not_requested',http_status:null,received_at_utc:null});
 export function forecastURL(model, { variables = REQUIRED, probe = false } = {}) {
   if (!MODELS[model]) throw new Error('Unknown named ensemble');
   const url = new URL('/v1/ensemble', FORECAST_ORIGIN);
@@ -15,6 +19,16 @@ export function forecastURL(model, { variables = REQUIRED, probe = false } = {})
   if (probe) url.searchParams.set('forecast_hours', '6');
   else { url.searchParams.set('past_days', '1'); url.searchParams.set('forecast_days', '4'); }
   return url.toString();
+}
+// Match complete native three-hour intervals at the edges of the requested window.
+export function alignedECMWFURL({variables=REQUIRED,now=Date.now(),native=false}={}) {
+  const midnight=Date.parse(new Date(now).toISOString().slice(0,10)+'T00:00:00Z'),H=3600000;
+  const u=new URL(forecastURL('ecmwf_ifs025_ensemble',{variables}));
+  u.searchParams.delete('past_days');u.searchParams.delete('forecast_days');
+  u.searchParams.set('start_hour',iso(midnight-(native?24:26)*H).slice(0,16));
+  u.searchParams.set('end_hour',iso(midnight+96*H).slice(0,16));
+  if(native)u.searchParams.set('temporal_resolution','hourly_3');
+  return u.toString();
 }
 export const metadataURL = model => {
   if (!MODELS[model]) throw new Error('Unknown metadata model');
@@ -31,16 +45,17 @@ export function retryDelay(headers, now, fallbackMs) {
 export async function requestJSON(url, options = {}) {
   const { fetchImpl = globalThis.fetch, clock = Date.now,
     sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
-    timeoutMs = 20000, maxBytes = 8 * 1024 * 1024, attempts = 2, maxRetryWaitMs = 10000 } = options;
+    timeoutMs = 20000, maxBytes = 8 * 1024 * 1024, attempts = 2, maxRetryWaitMs = 10000, connectionRecovery=false } = options;
+  const maxAttempts=connectionRecovery?Math.max(attempts,5):attempts;
   const u = new URL(url);
   if (!['https:'].includes(u.protocol) || ![new URL(FORECAST_ORIGIN).hostname, new URL(META_ORIGIN).hostname].includes(u.hostname))
     throw new Error('Collector only calls the two fixed approved Open-Meteo hosts');
   const audits = [];
-  for (let attempt = 1; attempt <= attempts; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const started = clock(), audit = { attempt, requested_at_utc: iso(started), url };
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error('Acquisition timeout')), timeoutMs);
-    let retryMs = null;
+    let retryMs = null,retryLimit=attempts,retryWaitLimit=maxRetryWaitMs;
     try {
       const res = await fetchImpl(url, { signal: controller.signal, redirect: 'error',
         headers: { Accept: 'application/json', 'User-Agent': 'Philly-Ensemble-Collector/1.0 (personal non-commercial weather reader)' } });
@@ -80,22 +95,28 @@ export async function requestJSON(url, options = {}) {
     } catch (error) {
       audit.error = String(error?.cause?.code ?? error?.code ?? error?.message ?? error).slice(0, 200);
       // Transport failures get a bounded retry, not an uncontrolled hostname sweep.
-      if (!/JSON|download limit|unexpected|API error/i.test(audit.error)) retryMs = 1000 * attempt;
+      if(connectionRecovery&&CONNECTION_FAILURE.test(audit.error)){
+        retryMs=CONNECTION_RETRY_DELAYS_MS[attempt-1]??null;
+        retryLimit=5;retryWaitLimit=120000;audit.failure_kind='connection_failure';
+      }else if (!/JSON|download limit|unexpected|API error/i.test(audit.error)) retryMs = 1000 * attempt;
     } finally { clearTimeout(timer); }
     audit.received_at_utc = iso(clock()); audit.status = 'access_failed';
-    if (retryMs !== null && retryMs > maxRetryWaitMs)
-      audit.do_not_retry_before_utc = iso(clock() + retryMs);
+    if(retryMs!==null&&retryMs>retryWaitLimit) audit.do_not_retry_before_utc=iso(clock()+retryMs);
+    const retrying=attempt<retryLimit&&retryMs!==null&&retryMs<=retryWaitLimit;
+    if(retrying)audit.retry_wait_ms=retryMs;
     audits.push(audit);
-    if (attempt === attempts || retryMs === null || retryMs > maxRetryWaitMs) break;
+    if(!retrying)break;
     await sleep(retryMs);
   }
   return { ...audits.at(-1), attempts: audits };
 }
 async function collectModelOnce(model, options = {}) {
   const variables = options.variables ?? REQUIRED;
-  const url = forecastURL(model, { variables, probe: options.probe });
+  const precision=model==='ecmwf_ifs025_ensemble'&&variables.includes('precipitation')&&options.precisionChecks!==false;
+  const rangeNow=options.rangeNow??(options.clock??Date.now)();
+  const url=precision&&!options.probe?alignedECMWFURL({variables,now:rangeNow}):forecastURL(model,{variables,probe:options.probe});
   const metadata_before = await requestJSON(metadataURL(model), { ...options, attempts: 1, maxBytes: 128 * 1024 });
-  const payload = await requestJSON(url, options);
+  const payload = await requestJSON(url,{...options,connectionRecovery:options.transportRecovery===true});
   // Skip another request after a forecast failure; it cannot establish value-level success.
   let native = null;
   if (model === 'ecmwf_ifs025_ensemble' && variables.includes('precipitation') &&
@@ -103,10 +124,8 @@ async function collectModelOnce(model, options = {}) {
     try {
       const shape = validateRecord({ requested_model: model, ...payload }, ['precipitation']);
       if (shape.variables.precipitation.window_usable) {
-        const nativeURL = new URL(forecastURL(model, { variables: ['precipitation'] }));
-        nativeURL.searchParams.set('temporal_resolution', 'hourly_3');
-        nativeURL.searchParams.set('forecast_days', '5'); // Include the final hourly interval's endpoint.
-        native = await requestJSON(nativeURL.toString(), { ...options, attempts: 1, maxBytes: 2 * 1024 * 1024 });
+        const nativeURL=alignedECMWFURL({variables:['precipitation'],now:rangeNow,native:true});
+        native=await requestJSON(nativeURL,{...options,attempts:1,maxBytes:2*1024*1024});
       }
     } catch { /* Structural failures remain failures; no corrective source request. */ }
   }
@@ -174,7 +193,7 @@ function retryIsComplete(first, retry) {
 export async function collectModel(model, options = {}) {
   const clock = options.clock ?? Date.now, sleep = options.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
   // At most two transport attempts initially, then one numerical re-acquisition with one transport attempt.
-  const bounded = { ...options, attempts: Math.max(1, Math.min(2, options.attempts ?? 2)) };
+  const bounded={...options,rangeNow:options.rangeNow??clock(),transportRecovery:options.transportRecovery!==false&&(options.attempts??2)>1,attempts:Math.max(1,Math.min(2,options.attempts??2))};
   const first = await collectModelOnce(model, bounded);
   const audit = { max_numerical_retries: MAX_NUMERICAL_RETRIES, performed: false, selected_attempt: 1,
     reason: 'no_numerical_retry_needed', response_splicing_permitted: false };
@@ -186,7 +205,7 @@ export async function collectModel(model, options = {}) {
     do_not_retry_before_utc: Number.isFinite(wait) ? iso(clock() + wait) : null } };
   await sleep(wait);
   // This is a complete, independently bracketed acquisition of the SAME source. No member/field mixing.
-  const retry = await collectModelOnce(model, { ...bounded, attempts: 1 });
+  const retry = await collectModelOnce(model, {...bounded,attempts:1,transportRecovery:false});
   const useRetry = retryIsComplete(first, retry), selected = useRetry ? retry : first;
   return { ...selected,
     numerical_attempts: [{ acquisition_attempt: 1, record: first }, { acquisition_attempt: 2, record: retry }],
@@ -196,12 +215,14 @@ export async function collectModel(model, options = {}) {
       original_response_sha256: first.response_sha256 ?? null, retry_response_sha256: retry.response_sha256 ?? null } };
 }
 export async function collect(options = {}) {
+  const collectionScope=options.collectionScope??'both';
+  if(!COLLECTION_SCOPES.includes(collectionScope))throw new Error('Invalid collection scope');
   const clock = options.clock ?? Date.now;
   const started = iso(clock()), records = [];
   // Serial model collection avoids bursty member requests. Neither upstream counts as a third provider vote.
-  for (const model of Object.keys(MODELS)) records.push(await collectModel(model, options));
+  for(const model of Object.keys(MODELS))records.push(collectionScope==='ecmwf_only'&&model==='cmc_gem_geps'?skippedGEPSRecord():await collectModel(model,options));
   return { capture_schema: 'philly-ensemble-collector-v1', started_at_utc: started,
-    saved_at_utc: iso(clock()), execution_location: 'standalone_node_service',
+    saved_at_utc: iso(clock()), execution_location: 'standalone_node_service',collection_scope:collectionScope,
     scope: options.probe ? 'Six-hour connectivity probe, not a briefing' :
       'Three-day plus following-night temperature, water-equivalent precipitation and sustained wind; rolling-run provenance unverified',
     records };

@@ -5,10 +5,16 @@ on:
   workflow_dispatch:
     inputs:
       collection_slot:
-        description: 'Intended report slot in UTC; provenance only, never a command'
+        description: 'Intended collection checkpoint in UTC; provenance only, never a command'
         required: false
         type: string
         default: ''
+      collection_scope:
+        description: 'Both ensembles or ECMWF-only optional update'
+        required: false
+        type: choice
+        options: [both, ecmwf_only]
+        default: both
   # Timed runs are started by the external scheduler; no native GitHub cron.
   push:
     branches: [main]
@@ -29,7 +35,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     outputs:
       ready: ${{ steps.collect.outputs.ready }}
       generated_at_utc: ${{ steps.collect.outputs.generated_at_utc }}
@@ -66,6 +72,9 @@ jobs:
           printf 'artifact_name=github-pages-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Fetch both ensembles and build the static feed
         id: collect
+        env:
+          COLLECTION_SCOPE: ${{ inputs.collection_scope || 'both' }}
+          COLLECTOR_SLOT_UTC: ${{ inputs.collection_slot }}
         run: npm run build
       - name: Record collection provenance without claiming report consumption
         id: receipt

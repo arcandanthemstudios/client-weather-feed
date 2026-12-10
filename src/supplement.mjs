@@ -36,25 +36,26 @@ export function validateExtra(raw, model, variable, now=Date.now()) {
   if(keys.length!==count || new Set(ids).size!==count || ids.some(i=>i<0||i>=count)) throw new Error('Incomplete member identities');
   const memberId=k=>k===variable?0:Number(k.split('_member')[1]);
   keys.sort((a,b)=>memberId(a)-memberId(b));
-  const arrays=keys.map(k=>raw.hourly[k]);
-  if(keys.some(k=>raw.hourly_units?.[k]!==unit)||arrays.some(a=>!Array.isArray(a)||a.length!==time.length)) throw new Error('Wrong units or array length');
-  if(arrays.some(a=>a.some(v=>v!==null&&(!finite(v)||v<min||v>max)))) throw new Error('Invalid optional value');
+  const original=keys.map(k=>raw.hourly[k]);
+  if(keys.some(k=>raw.hourly_units?.[k]!==unit)||original.some(a=>!Array.isArray(a)||a.length!==time.length)) throw new Error('Wrong units or array length');
+  let invalid=0,missing=0;
+  const arrays=original.map(a=>a.map(v=>{if(v===null){missing++;return null;}if(!finite(v)||v<min||v>max){invalid++;return null;}return v;}));
   const end=boundary(addDate(localParts(now).date,3),6);
   const from=Math.ceil(now/H)*H;
   const needed=[]; for(let t=from;t<end;t+=H) needed.push(time.indexOf(t));
   const complete=needed.length>0&&needed.every(i=>i>=0&&arrays.every(a=>finite(a[i])));
   const valid=arrays.flat().filter(finite).length;
-  const hourly=time.map((t,i)=>({valid_utc:iso(t),...stats(arrays.map(a=>a[i]),count)})).filter(x=>parseUTC(x.valid_utc)>=from&&parseUTC(x.valid_utc)<end);
-  return { status:complete?'validated':valid?'partial':'unavailable', variable, units:unit, members:count, finite_values:valid,
-    missing_values:arrays.length*time.length-valid, complete_future_window:complete, hourly,
+  const hourly=time.map((t,i)=>{const s=stats(arrays.map(a=>a[i]),count);return{valid_utc:iso(t),...s,...(!s.complete?{p10:null,median:null,p90:null}:{})};}).filter(x=>parseUTC(x.valid_utc)>=from&&parseUTC(x.valid_utc)<end);
+  return { status:!valid?'unavailable':complete&&!invalid?'validated':'partial', variable, units:unit, members:count, finite_values:valid,
+    missing_values:missing,invalid_value_count:invalid, complete_future_window:complete, hourly,
     sampled_coordinates:{latitude:raw.latitude,longitude:raw.longitude}, per_value_run_verified:false,
     note:variable==='sunshine_duration'?'Provider-derived sunshine, not daylight length or measured sunshine.':variable==='wind_gusts_10m'?'Modeled gust maxima, not a severe-thunderstorm probability.':'Raw member statistics, not calibrated confidence.' };
 }
 /** Daily envelope of wet intervals, not a claim of continuous rain or calibrated confidence. */
 export function wetTiming(record, now=Date.now(), threshold=0.1) {
-  const v=validateRecord(record), a=v.variables.precipitation;
-  if(!a?.usable) return {status:'unavailable'};
-  return {status:'derived', quality_adjusted:Boolean(a.quality?.adjusted_intervals),
+  const v=validateRecord(record,['precipitation']),a=v.variables.precipitation;
+  if(!a?.window_usable)return {status:'unavailable'};
+  return {status:a.usable?'derived':'partial',quality_adjusted:Boolean(a.quality?.adjusted_intervals),
     precision_adjusted_intervals:a.quality?.adjusted_intervals??0,
     quality_note:a.quality?.adjusted_intervals?'Source-reproduced precision adjustments affect these estimates; adjusted zeros are not proof of dry weather.':null,
     threshold_mm_per_hour:threshold, phase:'water equivalent; rain versus snow not inferred',
@@ -89,15 +90,28 @@ export function outlook(raw,now=Date.now()){
     interpretation:matching.length?'Official area outlook applies at configured point; not an active warning or property-level probability.':'Point outside displayed risk areas for these valid periods; this does not establish zero risk.'};
 }
 async function attempt(id,url,parser,options){const r=await acquire(url,options);if(r.status==='received'){try{r.data=parser(r.raw);r.status=r.data?.status??'validated';}catch(e){r.status='parse_failed';r.error=String(e.message);}}return{id,...r};}
+export async function alertSources(point,coord,options={}){
+  const root='https://api.weather.gov/alerts/active';
+  const parse=scope=>raw=>{if(raw?.type!=='FeatureCollection'||!Array.isArray(raw.features)||raw.pagination?.next)throw new Error('Incomplete alert response');return{status:'validated_at_retrieval',features:raw.features,source_updated:raw.updated??null,queried_scope:scope,requires_fresh_read_for_warning_advice:true};};
+  const get=(id,param,scope)=>attempt(id,root+'?'+param,parse(scope),{...options,maxBytes:2*1024*1024});
+  const result=[await get('nws-alerts','point='+encodeURIComponent(coord),'point')];
+  if(result[0].status==='validated_at_retrieval')return result;
+  for(const [id,key,kind] of [['nws-alerts-zone','forecastZone','forecast'],['nws-alerts-county','county','county']]){
+    const u=point?.data?.[key],prefix='https://api.weather.gov/zones/'+kind+'/',code=typeof u==='string'&&u.startsWith(prefix)?u.slice(prefix.length):'';
+    if(/^[A-Z]{2}[ZC][0-9]{3}$/.test(code))result.push(await get(id,'zone='+code,kind));
+  }
+  if(result.length!==3||result.slice(1).some(x=>x.status!=='validated_at_retrieval'))result.push(await get('nws-alerts-state','area=PA','state'));
+  return result;
+}
 export async function enrich(base,now=Date.now()){
   const output={schema:'client-weather-supplement-v1',test_only:false,generated_at_utc:iso(now),base_capture_saved_at_utc:base.saved_at_utc,
     expires_at_utc:iso(now+90*60000),sources:[],rain_timing:[],rule:'Check every source issue/valid/observation time. Cached alerts never replace a fresh official warning check. Missing data is not clear weather or good air. Artifact access is not privacy in a public repository.'};
-  for(const record of base.records??[]){try{output.rain_timing.push({model:record.requested_model,received_at_utc:record.received_at_utc,...wetTiming(record,now)});}catch(e){output.rain_timing.push({model:record.requested_model,status:'unavailable',error:e.message});}}
-  for(const model of Object.keys(MODELS))for(const variable of Object.keys(EXTRA))output.sources.push(await attempt(`${model}:${variable}`,forecastURL(model,{variables:[variable]}),r=>validateExtra(r,model,variable,now)));
+  for(const record of base.records??[]){if(record.status==='not_requested'){output.rain_timing.push({model:record.requested_model,status:'not_requested'});continue;}try{output.rain_timing.push({model:record.requested_model,received_at_utc:record.received_at_utc,...wetTiming(record,now)});}catch(e){output.rain_timing.push({model:record.requested_model,status:'unavailable',error:e.message});}}
+  for(const model of Object.keys(MODELS).filter(id=>base.collection_scope!=='ecmwf_only'||id!=='cmc_gem_geps'))for(const variable of Object.keys(EXTRA))output.sources.push(await attempt(`${model}:${variable}`,forecastURL(model,{variables:[variable]}),r=>validateExtra(r,model,variable,now)));
   const coord=`${TARGET.latitude},${TARGET.longitude}`;
   const point=await attempt('nws-point',`https://api.weather.gov/points/${coord}`,r=>{if(!r.properties?.forecastHourly)throw new Error('No forecast grid');return r.properties;});output.sources.push(point);
   if(point.data){for(const [id,key] of [['nws-hourly','forecastHourly'],['nws-forecast','forecast'],['nws-grid','forecastGridData']])if(point.data[key])output.sources.push(await attempt(id,point.data[key],r=>{if(!r.properties)throw new Error('No forecast properties');return r.properties;}));}
-  output.sources.push(await attempt('nws-alerts',`https://api.weather.gov/alerts/active?point=${encodeURIComponent(coord)}`,r=>{if(!Array.isArray(r.features)||r.pagination?.next)throw new Error('Incomplete alert response');return{status:'validated_at_retrieval',features:r.features,source_updated:r.updated??null,requires_fresh_read_for_warning_advice:true};}));
+  output.sources.push(...await alertSources(point,coord));
   for(let day=1;day<=3;day++){
     output.sources.push(await attempt(`spc-day${day}`,`https://www.spc.noaa.gov/products/outlook/day${day}otlk_cat.lyr.geojson`,r=>outlook(r,now)));
     const q=new URL(`https://mapservices.weather.noaa.gov/vector/rest/services/hazards/wpc_precip_hazards/MapServer/${day-1}/query`);q.search=new URLSearchParams({where:'1=1',outFields:'*',outSR:'4326',returnGeometry:'true',f:'geojson'});

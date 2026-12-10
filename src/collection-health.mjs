@@ -68,12 +68,14 @@ export function classifyCollection(feed, supplement, now) {
 export function collectionMessage(result, feed, capture) {
   if (result.quality === 'complete') return 'Success. Both weather models passed validation.';
   if (!['degraded', 'unavailable'].includes(result.quality)) return 'Validation failure. Data quality could not be determined.';
+  if(capture.collection_scope==='ecmwf_only'&&feed.readiness_at_generation.models.find(c=>c.model==='ecmwf_ifs025_ensemble')?.usable===true)return 'Success. ECMWF update passed validation. Canadian GEPS was intentionally not requested.';
   const reasons = [];
   for (const c of feed.readiness_at_generation.models) {
     if (c.usable === true) continue;
     const model = c.model === 'ecmwf_ifs025_ensemble' ? 'ECMWF' : 'Canadian GEPS';
     const m = feed.summary.models.find(x => x.model === c.model);
     const r = capture.records.find(x => x.requested_model === c.model);
+    if(capture.collection_scope==='ecmwf_only'&&r?.status==='not_requested'){reasons.push(model+': intentionally not downloaded');continue;}
     const causes = [];
     const vars = r?.numeric_validation?.validated_variables ?? {};
     const bad = (field, reason) => vars[field]?.invalid_values?.some(v => v.reason === reason);
@@ -135,6 +137,7 @@ export function verifyEvidence(files, receipt, env) {
     Array.isArray(capture.records) && capture.records.length === 2 &&
     Object.keys(MEMBERS).every(id => capture.records.filter(r => r.requested_model === id).length === 1),
     'Capture/build identity mismatch');
+  require(['both','ecmwf_only'].includes(capture.collection_scope??'both')&&capture.records.every(r=>r.status!=='not_requested'||capture.collection_scope==='ecmwf_only'&&r.requested_model==='cmc_gem_geps'&&r.http_status===null&&r.received_at_utc===null&&!r.raw_response)&&(capture.collection_scope!=='ecmwf_only'||capture.records.some(r=>r.requested_model==='cmc_gem_geps'&&r.status==='not_requested')),'Invalid intentional model skip');
   let supplement = null;
   // Missing/invalid optional content stays independent. A byte/hash mismatch
   // above, by contrast, is a hard evidence-integrity failure.

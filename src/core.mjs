@@ -308,6 +308,7 @@ export function summarizeCapture(capture, now = Date.now(), variables = REQUIRED
   const models = capture.records.map(r => {
     if (seen.has(r.requested_model)) throw new Error('Duplicate model record in capture');
     seen.add(r.requested_model);
+    if(r.status==='not_requested'&&capture.collection_scope==='ecmwf_only'&&r.requested_model==='cmc_gem_geps'&&r.http_status===null&&r.received_at_utc===null&&!r.raw_response)return {model:r.requested_model,collection_status:'not_requested',received_at_utc:null,error:'Not requested in this ECMWF-only update; earlier GEPS evidence remains separate.',complete_future_required_variables:false,returned_value_checks_passed:false};
     try { return summarizeRecord(r, now, variables); }
     catch (error) { return { model: r.requested_model, received_at_utc: r.received_at_utc ?? null,
       error: error.message, complete_future_required_variables: false }; }

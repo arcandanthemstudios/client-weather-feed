@@ -47,7 +47,7 @@ export function nwsForecast(raw,now=Date.now()){
   caveat:'Inspect field-specific valid intervals and units. Source update is not download time. A grid cell is not a street observation.'};
 }
 export function liquidRainTiming(source,now=Date.now()){
- if(source.data?.status!=='validated'||!source.id.endsWith(':rain'))return null;
+ if(!['validated','partial'].includes(source.data?.status)||!source.id.endsWith(':rain'))return null;
  const model=source.id.split(':')[0],raw=source.raw,hourly={time:raw.hourly.time},hourly_units={time:raw.hourly_units.time};
  for(const[k,a]of Object.entries(raw.hourly))if(k==='rain'||/^rain_member\d+$/.test(k)){const dest=k.replace(/^rain/,'precipitation');hourly[dest]=a;hourly_units[dest]=raw.hourly_units[k];}
  const r={requested_model:model,http_status:source.http_status,received_at_utc:source.received_at_utc,requested_coordinates:[TARGET.latitude,TARGET.longitude],raw_response:{...raw,hourly,hourly_units}};

@@ -80,6 +80,7 @@ export function describeCycle(model, prior, builtAt) {
     minutes_since_availability_at_download:null,cycle_age_minutes_at_download:null,
     earliest_recheck_utc:null,next_nominal_reference_utc:null,newer_nominal_reference_elapsed:null,
     per_value_initialization_verified:false,comparison_basis:'provider metadata, not value-level provenance'};
+  if(model.collection_status==='not_requested')return {...base,state:'not_requested'};
   if(!c)return {...base,state:'metadata_unavailable'};
   const init=stamp(c.initialization_utc),avail=stamp(c.available_utc),received=stamp(c.received_utc);
   const next=c.interval_seconds?init+c.interval_seconds*1000:null;
@@ -109,8 +110,20 @@ export function describeCycle(model, prior, builtAt) {
     cycle_comparison:comparison,prior_published_build_utc:iso(oldBuild),previous_initialization_utc:prev.initialization_utc};
 }
 
+export function expectedCycleForSlot(model,slot){
+  if(!MODELS.includes(model)||!finite(stamp(slot)))return null;
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(stamp(slot))).map(x=>[x.type,x.value]));
+  const time=p.hour+':'+p.minute,date=p.year+'-'+p.month+'-'+p.day;
+  const hour=time==='06:30'?0:time==='14:00'?(model==='cmc_gem_geps'?12:6):time==='23:00'&&model==='ecmwf_ifs025_ensemble'?18:null;
+  return hour===null?null:date+'T'+String(hour).padStart(2,'0')+':00:00.000Z';
+}
+export function compareExpectedCycle(t,slot){
+  const expected=expectedCycleForSlot(t.model,slot),actual=stamp(t.initialization_utc);
+  return {...t,expected_reference_utc:expected,expected_cycle_status:!expected?'not_applicable':t.state==='provider_update_settling'?'update_settling':t.state!=='provider_cycle_reported'||!finite(actual)?'unverified':actual<stamp(expected)?'expected_cycle_not_yet_reported':'expected_or_newer_cycle_reported'};
+}
 export function cycleMessage(c) {
   const label=c.model==='ecmwf_ifs025_ensemble'?'ECMWF':'Canadian GEPS';
+  if(c.state==='not_requested')return label+': Not downloaded in this update. Earlier verified data retain their original time.';
   const message={
     metadata_unavailable:'Model update time unavailable; a recent download does not establish a newer forecast.',
     provider_update_detected_during_download:'Model update changed during download. Do not treat the data as a settled new edition.',

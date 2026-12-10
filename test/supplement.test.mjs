@@ -11,7 +11,7 @@ test('Optional cloud fields validate independently',()=>assert.equal(validateExt
 test('Missing optional values stay unavailable, not zero',()=>assert.equal(validateExtra(optional('sunshine_duration','s',null),'cmc_gem_geps','sunshine_duration',NOW).status,'unavailable'));
 test('A gust is not inferred from sustained wind',()=>assert.throws(()=>validateExtra(optional(),'cmc_gem_geps','wind_gusts_10m',NOW)));
 test('Incomplete member set is rejected',()=>{const r=optional();delete r.hourly.cloud_cover_member20;assert.throws(()=>validateExtra(r,'cmc_gem_geps','cloud_cover',NOW));});
-test('Cloud percentage out of range rejected',()=>assert.throws(()=>validateExtra(optional('cloud_cover','%',101),'cmc_gem_geps','cloud_cover',NOW)));
+test('Out-of-range cloud values are unavailable, not zero or valid',()=>{const s=validateExtra(optional('cloud_cover','%',101),'cmc_gem_geps','cloud_cover',NOW);assert.equal(s.status,'unavailable');assert.ok(s.invalid_value_count>0);assert.ok(s.hourly.every(h=>h.median===null));});
 test('Wrong units rejected',()=>assert.throws(()=>validateExtra(optional('wind_gusts_10m','km/h',20),'cmc_gem_geps','wind_gusts_10m',NOW)));
 test('Wrong model location rejected',()=>{const r=optional();r.latitude=0;assert.throws(()=>validateExtra(r,'cmc_gem_geps','cloud_cover',NOW));});
 test('Hourly gaps rejected',()=>{const r=optional();r.hourly.time[1]=r.hourly.time[0];assert.throws(()=>validateExtra(r,'cmc_gem_geps','cloud_cover',NOW));});

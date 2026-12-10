@@ -1,23 +1,27 @@
 /** One bounded live acquisition, then static export. GitHub schedules it; no daemon. */
 import { promises as fs } from 'node:fs';
-import { collect } from './collect.mjs';
+import { collect, COLLECTION_SCOPES, skippedGEPSRecord } from './collect.mjs';
 import { MODELS, TARGET, iso } from './core.mjs';
 import { makeFeed, writeSite, renderText } from './static-feed.mjs';
 import { readPreviousPublishedCycles } from './cycle-timing.mjs';
 const out = process.argv[2] ?? '_site';
+const collectionScope=process.env.COLLECTION_SCOPE||'both';
+if(!COLLECTION_SCOPES.includes(collectionScope))throw new Error('Invalid collection scope');
 let capture;
 const collectionStarted = iso(Date.now());
 // Read the prior publication alongside acquisition; failure never blocks weather data.
 const priorCycles = readPreviousPublishedCycles();
-try { capture = await collect(); }
+try { capture = await collect({collectionScope}); }
 catch (error) {
   const now = iso(Date.now());
   capture = { capture_schema: 'philly-ensemble-collector-v1', started_at_utc: collectionStarted, saved_at_utc: now,
-    records: Object.keys(MODELS).map(model => ({ requested_model: model,
+    collection_scope:collectionScope,
+    records: Object.keys(MODELS).map(model => collectionScope==='ecmwf_only'&&model==='cmc_gem_geps'?skippedGEPSRecord():({ requested_model: model,
       requested_coordinates: [TARGET.latitude, TARGET.longitude], status: 'access_failed',
       error: String(error?.message ?? error).slice(0,200), http_status: null })) };
 }
 capture.execution_location = 'github_actions_once';
+capture.intended_collection_slot_utc=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(process.env.COLLECTOR_SLOT_UTC??'')&&Number.isFinite(Date.parse(process.env.COLLECTOR_SLOT_UTC))?iso(Date.parse(process.env.COLLECTOR_SLOT_UTC)):null;
 capture.previous_published_cycle_snapshot = await priorCycles;
 const feed = makeFeed(capture);
 await writeSite(out, capture, feed);
