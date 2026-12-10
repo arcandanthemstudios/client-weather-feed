@@ -1,0 +1,134 @@
+{
+  "schema": "model-cycle-observation-v1",
+  "test_only": false,
+  "generated_at_utc": "2026-12-10T19:31:44.786Z",
+  "run": {
+    "id": "48629044074",
+    "attempt": "1",
+    "head_sha": "5278723cb1c705510180dd55f2f6485ce84232a3",
+    "event": "push"
+  },
+  "timing": {
+    "base_collection_started_at_utc": null,
+    "base_collection_completed_at_utc": null,
+    "full_collection_completed_at_utc": null,
+    "build_at_utc": null,
+    "intended_collection_slot_utc": null
+  },
+  "workflow": {
+    "offline_validation": "failure",
+    "collection": "skipped",
+    "receipt": "skipped",
+    "integrity": "skipped"
+  },
+  "evidence_status": "missing",
+  "quality": {
+    "classification": "unverified",
+    "strict_ready_at_generation": null
+  },
+  "provenance": {
+    "files": [],
+    "report_consumption_verified": false,
+    "per_value_initialization_verified": false
+  },
+  "models": [
+    {
+      "model": "ecmwf_ifs025_ensemble",
+      "resolution_degrees": 0.25,
+      "expected_members": 51,
+      "delivery_provider": "Open-Meteo",
+      "collection_status": "not_recorded",
+      "metadata_status": "metadata_unavailable",
+      "cycle_state": "metadata_unavailable",
+      "cycle_comparison": "unverified",
+      "timing": {
+        "initialization_utc": null,
+        "provider_available_utc": null,
+        "provider_modification_utc": null,
+        "downloaded_utc": null,
+        "previous_initialization_utc": null,
+        "prior_published_build_utc": null,
+        "nominal_update_interval_seconds": null
+      },
+      "validation": {
+        "usable_at_collection": null,
+        "returned_value_checks_passed": null,
+        "complete_future_required_variables": null,
+        "member_series": null,
+        "coverage_start_utc": null,
+        "coverage_end_utc": null,
+        "expected_future_end_utc": null,
+        "variables": [
+          {
+            "variable": "temperature_2m",
+            "status": "not_recorded",
+            "missing_values": null,
+            "invalid_value_count": null
+          },
+          {
+            "variable": "precipitation",
+            "status": "not_recorded",
+            "missing_values": null,
+            "invalid_value_count": null
+          },
+          {
+            "variable": "wind_speed_10m",
+            "status": "not_recorded",
+            "missing_values": null,
+            "invalid_value_count": null
+          }
+        ]
+      },
+      "acquisition_attempts": []
+    },
+    {
+      "model": "cmc_gem_geps",
+      "resolution_degrees": 0.5,
+      "expected_members": 21,
+      "delivery_provider": "Open-Meteo",
+      "collection_status": "not_recorded",
+      "metadata_status": "metadata_unavailable",
+      "cycle_state": "metadata_unavailable",
+      "cycle_comparison": "unverified",
+      "timing": {
+        "initialization_utc": null,
+        "provider_available_utc": null,
+        "provider_modification_utc": null,
+        "downloaded_utc": null,
+        "previous_initialization_utc": null,
+        "prior_published_build_utc": null,
+        "nominal_update_interval_seconds": null
+      },
+      "validation": {
+        "usable_at_collection": null,
+        "returned_value_checks_passed": null,
+        "complete_future_required_variables": null,
+        "member_series": null,
+        "coverage_start_utc": null,
+        "coverage_end_utc": null,
+        "expected_future_end_utc": null,
+        "variables": [
+          {
+            "variable": "temperature_2m",
+            "status": "not_recorded",
+            "missing_values": null,
+            "invalid_value_count": null
+          },
+          {
+            "variable": "precipitation",
+            "status": "not_recorded",
+            "missing_values": null,
+            "invalid_value_count": null
+          },
+          {
+            "variable": "wind_speed_10m",
+            "status": "not_recorded",
+            "missing_values": null,
+            "invalid_value_count": null
+          }
+        ]
+      },
+      "acquisition_attempts": []
+    }
+  ]
+}
