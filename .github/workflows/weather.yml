@@ -9,15 +9,7 @@ on:
         required: false
         type: string
         default: ''
-  schedule:
-    - cron: '31 2 * * *'
-      timezone: 'America/New_York'
-    - cron: '39 8 * * *'
-      timezone: 'America/New_York'
-    - cron: '35 14 * * *'
-      timezone: 'America/New_York'
-    - cron: '23 22 * * *'
-      timezone: 'America/New_York'
+  # Timed runs are started by the external scheduler; no native GitHub cron.
   push:
     branches: [main]
     paths:

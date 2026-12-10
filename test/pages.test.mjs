@@ -76,14 +76,10 @@ test('Export refuses the working directory as a destination', async()=> {
   const c=syntheticCapture(), f=makeFeed(c,NOW,{testOnly:true});
   await assert.rejects(writeSite('.',c,f),/unsafe/);
 });
-test('Workflow copies match and use Eastern timezone and official Pages artifact deployment', async()=> {
+test('Workflow copies match, accept external dispatch and use official Pages artifact deployment', async()=> {
   const a=await fs.readFile('.github/workflows/weather.yml','utf8');
   const b=await fs.readFile('WORKFLOW.yml','utf8');
-  assert.equal(a,b); assert.match(a,/timezone: 'America\/New_York'/);
-  assert.match(a,/cron: '31 2 \* \* \*'/);
-  assert.match(a,/cron: '39 8 \* \* \*'/);
-  assert.match(a,/cron: '35 14 \* \* \*'/);
-  assert.match(a,/cron: '23 22 \* \* \*'/);
+  assert.equal(a,b); assert.doesNotMatch(a,/^  schedule:/m); assert.match(a,/^  workflow_dispatch:/m);
   assert.match(a,/actions\/deploy-pages@v5\.0\.1/); assert.match(a,/path: _site/);
   assert.ok(!a.split('\n  save_history:\n')[0].includes('contents: write')); assert.match(a,/retention-days: 1/);
 });

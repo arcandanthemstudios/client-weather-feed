@@ -50,7 +50,7 @@ test('matching evidence hashes and workflow identity are required; full future c
  assert.throws(()=>verifyEvidence({...files,'capture.json':files['capture.json']+' '},r,env),/hash/);
  assert.throws(()=>verifyEvidence(files,r,{...env,GITHUB_RUN_ATTEMPT:'2'}),/identity/);
 });
-test('workflow keeps the four schedules and decouples deploy from numerical quality',()=>{
+test('workflow accepts external dispatch and decouples deploy from numerical quality',()=>{
  const w=readFileSync(new URL('../.github/workflows/weather.yml',import.meta.url),'utf8');
  const [beforeDeploy,afterDeploy]=w.split('\n  deploy:\n');const [deploy,quality]=afterDeploy.split('\n  data_quality:\n');
  assert.ok(beforeDeploy.includes('timeout-minutes: 2\n        continue-on-error: true\n        run: bash ops/install-decoder.sh'));

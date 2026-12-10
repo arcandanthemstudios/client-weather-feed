@@ -84,11 +84,8 @@ test('Deployment rejects missing, wrong-run and malformed package names', () => 
 });
 
 test('Retry repair retains evidence, approved schedule and safety checks', () => {
-  assert.ok(workflow.includes("cron: '31 2 * * *'"));
-  assert.ok(workflow.includes("cron: '39 8 * * *'"));
-  assert.ok(workflow.includes("cron: '35 14 * * *'"));
-  assert.ok(workflow.includes("cron: '23 22 * * *'"));
-  assert.ok(workflow.includes("timezone: 'America/New_York'"));
+  assert.doesNotMatch(workflow, /^  schedule:/m);
+  assert.match(workflow, /^  workflow_dispatch:/m);
   assert.ok(workflow.includes('name: collector-evidence'));
   assert.ok(workflow.includes('path: _evidence/'));
   assert.ok(workflow.includes('EXPECTED_BUILD: ${{ needs.collect.outputs.generated_at_utc }}'));

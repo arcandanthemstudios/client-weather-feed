@@ -2,7 +2,12 @@
 
 A successful collection is not a successful report. A recently fetched source is not necessarily a current source. A dated forecast is not necessarily unusable.
 
-## Active collection schedule
+## Active collection scheduling (December 10, 2026)
+
+By owner request, the native GitHub cron is removed; the workflow remains enabled for external/manual dispatch and maintenance pushes. The external scheduler previously produced successful timed dispatches. Its deployed configuration and D1 logs are separate from the repository and must be verified; this repository change cannot prove that its proposed new clock times are active. Intended checkpoints, America/New_York: 06:30 (both models), 14:00 (both models), 23:00 (optional ECMWF only when new, with earlier GEPS evidence retained independently). Intended reports: 07:00 daily, 15:00 and 23:15 conditional. Do not imply a selective collection is active until the code and external clock support it. The existing external clock can continue its earlier timing until updated. Never disable workflow_dispatch itself. Check actual run and report receipt timestamps; no synthetic backfill of missed times.
+
+Historical schedule record (not an active cron):
+
 
 Effective with the November 6, 2026 schedule change on main, the native GitHub workflow uses `31 2 * * *`, `39 8 * * *`, `35 14 * * *` and `23 22 * * *`, each with `timezone: America/New_York`. The intended daily starts are 02:31, 08:39, 14:35 and 22:23 Eastern, replacing 00:36, 06:36, 12:36 and 18:36. The identical `WORKFLOW.yml` reference copy must stay aligned with `.github/workflows/weather.yml`.
 
@@ -15,7 +20,7 @@ Effective with the November 6, 2026 schedule change on main, the native GitHub w
 
 For historical timing audits, apply the schedule actually in effect at each occurrence. October 19 began with 02:00, 09:00 and 16:00; the midday change set 00:35, 06:35 and 15:35. That evening the afternoon slot moved to 14:13, first upcoming on October 20. The October 27 change set 00:03, 05:35 and 13:26. The November 3 change set 00:36, 06:36, 12:36 and 18:36. The November 6 change applies only after its commit reaches main; it does not relabel earlier runs or replay elapsed slots. The completed October 19-25 audit is not restarted or extended.
 
-This is a change to the existing collector's native schedule, not activation of another host or checker. This repository update does not change separate report/check schedules, delivery conditions, notification settings, permissions or privacy rules. A schedule entry is an intended start, not proof of actual execution, publication or report consumption. Inspect actual run history and artifact timestamps. Do not infer a missed collection solely because its acquisition age exceeds 90 minutes, and do not continue expecting superseded native starts.
+This was a change to the existing collector's native schedule, not activation of another host or checker. This repository update does not change separate report/check schedules, delivery conditions, notification settings, permissions or privacy rules. A schedule entry is an intended start, not proof of actual execution, publication or report consumption. Inspect actual run history and artifact timestamps. Do not infer a missed collection solely because its acquisition age exceeds 90 minutes, and do not continue expecting superseded native starts.
 
 Collection and report schedules are separate. A collection that starts on time can be acquisition-aged by a later report; a collection scheduled after a report cannot supply that earlier deadline. The 90-minute acquisition label is unchanged and is not the forecast's useful lifetime. Review covered forecast periods, source updates, completeness and newer evidence at report time; record accepted dated use and its reason. Freshly recheck alerts and current observations/air quality. Neither an early collection nor an earlier empty alert response establishes current conditions or an all-clear.
 

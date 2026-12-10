@@ -4,7 +4,7 @@ A scheduled ensemble-weather data service for a configured forecast point. GitHu
 
 ## Operation
 
-The workflow is defined in `.github/workflows/weather.yml`. It runs on its configured schedule and can also be explicitly started through workflow_dispatch. `WORKFLOW.yml` is an identical reference copy. Node.js 22 or newer and Python 3.9 or newer are required for the full validation suite.
+The workflow is defined in `.github/workflows/weather.yml`. Native GitHub scheduling is disabled by owner request. The external scheduler starts this workflow through workflow_dispatch; maintenance pushes and manual dispatches still work. `WORKFLOW.yml` is an identical reference copy. Node.js 22 or newer and Python 3.9 or newer are required for the full validation suite.
 
 ```sh
 npm test
@@ -53,9 +53,9 @@ Provider metadata is retained when available. A latest-model timestamp does not 
 
 ## Deployment and maintenance
 
-GitHub Pages uses GitHub Actions. The workflow publishes only generated site files, verifies the deployed build and reports incomplete upstream base data. Scheduled starts can be late or missed.
+GitHub Pages uses GitHub Actions. The workflow publishes only generated site files, verifies the deployed build and reports incomplete upstream base data. External dispatch starts, actual job completion and publication are checked separately.
 
-`ops/watchdog.py` and `ops/render-watchdog.yaml` provide a bounded independent starter/checker deployment path. A checked-in template is not an active external schedule. Hosting connection, secret configuration and actual execution verification are required before activation can be claimed. The existing GitHub schedule remains in place. No report times or notification settings are changed by these files.
+`ops/watchdog.py` and `ops/render-watchdog.yaml` provide a bounded independent starter/checker deployment path. A checked-in template is not an active external schedule. Hosting connection, secret configuration and actual execution verification are required before activation can be claimed. Do not activate the legacy Render starter template; it is not the selected scheduler. The selected external clock and read-only checker must be configured and verified separately.
 
 Use standard runners, short retention and eligible noncommercial API use. Public weather outputs describe a forecast target, not a device's live location or anyone's residence. See the reliability document for failure tests, private consumption receipts and acceptance criteria.
 

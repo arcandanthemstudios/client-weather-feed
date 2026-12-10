@@ -6,11 +6,11 @@ import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const workflow = read('.github/workflows/weather.yml');
 
-test('collector has only the approved four daily starts in Eastern time', () => {
-  const schedule = workflow.match(/^  schedule:\n([\s\S]*?)(?=^  \w|^\S)/m)?.[1];
-  assert.ok(schedule, 'Missing native schedule block');
-  assert.deepEqual([...schedule.matchAll(/^    - cron: '([^']+)'$/gm)].map(x => x[1]), ['31 2 * * *', '39 8 * * *', '35 14 * * *', '23 22 * * *']);
-  assert.equal([...schedule.matchAll(/^      timezone: 'America\/New_York'$/gm)].length, 4, 'Each schedule must keep Eastern local time');
+test('only external dispatch and maintenance pushes start the collector; no native schedule', () => {
+  assert.doesNotMatch(workflow, /^  schedule:/m);
+  assert.doesNotMatch(workflow, /^\s*- cron:/m);
+  assert.match(workflow, /^  workflow_dispatch:/m);
+  assert.match(workflow, /^  push:/m);
 });
 
 test('reference workflow stays identical to the active workflow', () => {
