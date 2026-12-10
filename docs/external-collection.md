@@ -1,0 +1,9 @@
+# External collection
+
+Native GitHub scheduling is disabled. The selected external clock is configured separately. Target local checkpoints: 06:30 and 14:00 both models; optional 23:00 ECMWF only when newer settled metadata exists. The morning and afternoon reference targets are respectively 00Z/00Z and 06Z/12Z (ECMWF/GEPS); the late ECMWF target is 18Z on the local date. These are not guaranteed release times. DST changes local availability, not UTC reference times.
+
+An ECMWF-only run has a deliberate GEPS not_requested record, no new GEPS data or receipt time, and no GEPS supplement requests. Earlier collector-evidence artifacts stay separate with original clocks; report consumers must retrieve and review those for prior GEPS guidance. Never claim strict two-model readiness in a selective run.
+
+Primary forecast connection failures get up to five attempts with waits of 15, 30, 60 and 120 seconds after failure. Stop on success, respect HTTP Retry-After, do not repeat the entire sequence for numerical retries or optional sources. The collection timeout is 20 minutes to permit both bounded sequences. A report may use reviewed dated data instead of waiting beyond its deadline. Timing history retains compact transport attempt records; earlier records without them remain readable.
+
+ECMWF hourly requests use explicit start/end hours including both native interval boundaries. Actual responses still require coverage and precision validation. Bad optional cells are isolated; never publish reduced-member percentiles for incomplete hours. Wrong units/identity/time axes still reject dependent fields. Rain timing can use complete days even when another day has a bad cell. Official point alerts fall back to forecast-zone, county, state queries; preserve actual scope and retrieval times. None of these replaces a fresh official warning check.

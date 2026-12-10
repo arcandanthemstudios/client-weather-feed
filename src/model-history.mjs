@@ -23,8 +23,8 @@ const METADATA = ['metadata_unavailable','invalid_or_future_metadata','metadata_
 const COMPARISONS = ['unverified','no_verified_prior_publication','newer_cycle_reported','older_cycle_reported',
   'same_cycle_reported','same_cycle_metadata_changed'];
 const STATES = ['metadata_unavailable','provider_update_detected_during_download','provider_update_settling',
-  'provider_metadata_requires_review','provider_cycle_reported'];
-const COLLECTIONS = ['not_recorded','access_failed','json_received','invalid_numerical_response',
+  'provider_metadata_requires_review','provider_cycle_reported','not_requested'];
+const COLLECTIONS = ['not_recorded','not_requested','access_failed','json_received','invalid_numerical_response',
   'partial_or_invalid_numerical_response','numerical_values_received_initialization_unverified','unknown'];
 const VARIABLE_STATES = ['not_recorded','invalid_or_unavailable','partial_values','validated_with_documented_adjustments',
   'numerical_values_validated','unknown'];
@@ -67,7 +67,8 @@ function acquisition(value, number, selected) {
   return { attempt:number, selected, requested_at_utc:utc(value?.requested_at_utc), received_at_utc:utc(value?.received_at_utc),
     http_status:http(value?.http_status), response_sha256:sha(value?.response_sha256),
     collection_status:choose(value?.status,COLLECTIONS,'unknown'),
-    metadata_before:observation(value?.metadata_before), metadata_after:observation(value?.metadata_after) };
+    metadata_before:observation(value?.metadata_before), metadata_after:observation(value?.metadata_after),
+    transport_attempts:Array.isArray(value?.attempts)?value.attempts.slice(0,5).map(a=>({attempt:count(a.attempt),requested_at_utc:utc(a.requested_at_utc),received_at_utc:utc(a.received_at_utc),http_status:http(a.http_status),status:choose(a.status,['access_failed','json_received'],'unknown'),failure_kind:a.failure_kind==='connection_failure'?'connection_failure':a.http_status>=400?'provider_http_error':a.status==='access_failed'?'other_failure':null,retry_wait_ms:count(a.retry_wait_ms)})):[] };
 }
 function modelRecord(id, capture, feed) {
   const record=capture?.records.find(r=>r.requested_model===id), summary=feed?.summary.models.find(m=>m.model===id);
@@ -76,9 +77,9 @@ function modelRecord(id, capture, feed) {
   if (record) try { metadata=assessMetadata(record.metadata_before,record.metadata_after,record.received_at_utc); } catch {}
   let timing={};
   if (record && utc(feed.generated_at_utc)) try {
-    timing=describeCycle({model:id,received_at_utc:record.received_at_utc,metadata},capture.previous_published_cycle_snapshot,Date.parse(feed.generated_at_utc));
+    timing=describeCycle({model:id,collection_status:record.status,received_at_utc:record.received_at_utc,metadata},capture.previous_published_cycle_snapshot,Date.parse(feed.generated_at_utc));
   } catch {}
-  const attempts=Array.isArray(record?.numerical_attempts) && record.numerical_attempts.length<=2 &&
+  const attempts=record?.status==='not_requested'?[]:Array.isArray(record?.numerical_attempts) && record.numerical_attempts.length<=2 &&
     record.numerical_attempts.every((a,i)=>a.acquisition_attempt===i+1 && a.record && typeof a.record==='object')
     ? record.numerical_attempts.map(a=>acquisition(a.record,a.acquisition_attempt,record.numerical_retry?.selected_attempt===a.acquisition_attempt))
     : record ? [acquisition(record,1,true)] : [];
@@ -155,7 +156,8 @@ const responseShape={requested_at_utc:T,received_at_utc:T,http_status:nullable(x
   reported_initialization_utc:T,reported_availability_utc:T,reported_modification_utc:T};
 const acquisitionShape={attempt:enumeration([1,2]),selected:isBool,requested_at_utc:T,received_at_utc:T,
   http_status:nullable(x=>http(x)===x),response_sha256:H,collection_status:enumeration(COLLECTIONS),
-  metadata_before:responseShape,metadata_after:responseShape};
+  metadata_before:responseShape,metadata_after:responseShape,
+  transport_attempts:[{attempt:enumeration([1,2,3,4,5]),requested_at_utc:T,received_at_utc:T,http_status:nullable(x=>http(x)===x),status:enumeration(['access_failed','json_received','unknown']),failure_kind:nullable(enumeration(['connection_failure','provider_http_error','other_failure'])),retry_wait_ms:N},5]};
 const modelShape={model:enumeration(Object.keys(MODELS)),resolution_degrees:enumeration([0.25,0.5]),
   expected_members:enumeration([21,51]),delivery_provider:x=>x==='Open-Meteo',collection_status:enumeration(COLLECTIONS),
   metadata_status:enumeration(METADATA),cycle_state:enumeration(STATES),cycle_comparison:enumeration(COMPARISONS),
@@ -179,7 +181,7 @@ function checkShape(value,shape) {
   if (typeof shape==='function') return shape(value);
   if (Array.isArray(shape)) return Array.isArray(value) && value.length<=shape[1] && value.every(v=>checkShape(v,shape[0]));
   return value && typeof value==='object' && !Array.isArray(value) &&
-    Object.keys(value).length===Object.keys(shape).length && Object.entries(shape).every(([key,child])=>Object.hasOwn(value,key)&&checkShape(value[key],child));
+    Object.keys(value).every(key=>Object.hasOwn(shape,key)) && Object.entries(shape).every(([key,child])=>key==='transport_attempts'&&!Object.hasOwn(value,key)||Object.hasOwn(value,key)&&checkShape(value[key],child));
 }
 export function validateHistoryRecord(record) {
   if (!checkShape(record,recordShape) || !sameModels(record.models,'model') ||

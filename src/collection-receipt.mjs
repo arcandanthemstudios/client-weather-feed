@@ -21,7 +21,7 @@ export function makeCollectionReceipt(files, env, now = new Date().toISOString()
   const items = records.map(record => {
     const model = feed.summary.models?.find(m => m.model === record.requested_model);
     const readiness = feed.readiness_at_generation?.models?.find(m => m.model === record.requested_model);
-    return { id: record.requested_model, collected: record.http_status === 200 && !!record.raw_response,
+    return { id: record.requested_model,requested_at_collection:record.status!=='not_requested', collected: record.http_status === 200 && !!record.raw_response,
       validated_at_collection: readiness?.usable === true && model?.returned_value_checks_passed === true &&
         model?.complete_future_required_variables === true && !model.error,
       complete_future_required_variables: model?.complete_future_required_variables === true,
@@ -47,7 +47,8 @@ export function makeCollectionReceipt(files, env, now = new Date().toISOString()
   return { schema: 'collector-producer-receipt-v1', test_only: testOnly,
     generated_at_utc: now, run_id: env.GITHUB_RUN_ID, run_attempt: env.GITHUB_RUN_ATTEMPT,
     head_sha: env.GITHUB_SHA, event: env.GITHUB_EVENT_NAME,
-    intended_report_slot_utc: dateOK(env.COLLECTOR_SLOT_UTC) ? env.COLLECTOR_SLOT_UTC : null,
+    intended_collection_slot_utc:dateOK(env.COLLECTOR_SLOT_UTC)?env.COLLECTOR_SLOT_UTC:null,
+    intended_report_slot_utc:null,collection_scope:capture.collection_scope??'both',
     capture_saved_at_utc: capture.saved_at_utc, build_at_utc: feed.generated_at_utc,
     acquisition_fresh_until_utc: feed.acquisition_fresh_until_utc ?? feed.expires_at_utc ?? null,
     expiry_semantics: 'acquisition_age_only_not_forecast_validity',
