@@ -1,0 +1,38 @@
+name: Validate weather maintenance candidate
+on:
+  push:
+    branches: [validate/external-collection-20261210]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install decoder
+        timeout-minutes: 2
+        continue-on-error: true
+        run: bash ops/install-decoder.sh
+      - name: Run offline validation
+        run: |
+          npm test
+          /usr/bin/python3 -m unittest discover -s ops -p 'test_*.py' -v
+      - name: Verify real selective acquisition without publication
+        env:
+          COLLECTION_SCOPE: ecmwf_only
+        run: |
+          npm run build
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const c=JSON.parse(fs.readFileSync('_evidence/capture.json','utf8')),s=JSON.parse(fs.readFileSync('_evidence/supplement.json','utf8'));
+          const e=c.records[0],g=c.records[1],t=e.raw_response?.hourly?.time,u=e.url?new URL(e.url):null;
+          if(g?.status!=='not_requested'||g.raw_response||s.sources.some(x=>x.id.startsWith('cmc_gem_geps:')))throw Error('Unexpected GEPS acquisition');
+          if(!t?.length||!u||t[0]!==u.searchParams.get('start_hour')||t.at(-1)!==u.searchParams.get('end_hour'))throw Error('Aligned hourly range unavailable or incomplete');
+          console.log(JSON.stringify({scope:c.collection_scope,first:t[0],last:t.at(-1),hours:t.length,ecmwf_status:e.status,geps_status:g.status}));
+          NODE
