@@ -59,8 +59,19 @@ class PrecisionTests(unittest.TestCase):
                      encode(row | {'_length': p.MAX_FILE_BYTES + 1}), encode(row | {'_offset': -1})]:
             with self.assertRaises(ValueError): p.select_index(data, RUN, 36, 44)
     def test_request_budget(self):
-        request = {'initialization_utc': '2026-11-17T00:00:00Z', 'latitude': 0, 'longitude': 0, 'intervals': [{}] * 9}
+        request = {'initialization_utc': '2026-11-17T00:00:00Z', 'latitude': 0, 'longitude': 0, 'intervals': [{}] * (p.MAX_INTERVALS + 1)}
         with self.assertRaises(ValueError): p.run_request(request)
+    def test_capacity_increased_without_removing_bounds(self):
+        self.assertEqual(p.MAX_INTERVALS, 24)
+        self.assertEqual(p.MAX_TOTAL_BYTES, 32 * 1024 * 1024)
+        class Missing:
+            def sample(self, *args):
+                raise ValueError('synthetic unavailable')
+        entries = [{'member_id': i, 'valid_utc': '2026-11-18T12:00:00Z'} for i in range(17)]
+        r = p.run_request({'initialization_utc': '2026-11-17T00:00:00Z',
+                           'latitude': 0, 'longitude': 0, 'intervals': entries}, Missing())
+        self.assertEqual(len(r['intervals']), 17)
+        self.assertTrue(all('error' in x for x in r['intervals']))
     def test_no_failure_imputation(self):
         class Broken:
             def sample(self, *args): raise ValueError('source missing')

@@ -28,14 +28,27 @@ export function inspectNative(record) {
   const echoed = b.model ?? b.models;
   if (echoed !== undefined && echoed !== null && echoed !== ECMWF_MODEL &&
       !(Array.isArray(echoed) && echoed.length === 1 && echoed[0] === ECMWF_MODEL)) return fail('native_model_mismatch');
-  const t = b.hourly.time?.map(utc);
+  const t = Array.isArray(b.hourly.time) ? b.hourly.time.map(utc) : null;
   if (!t?.length || t.some((v, i) => !finite(v) || v % (3 * HOUR) !== 0 || (i && v - t[i - 1] !== 3 * HOUR))) return fail('native_time_axis_invalid');
   const keys = Object.keys(b.hourly).filter(k => k === 'precipitation' || k.startsWith('precipitation_member'));
   if (keys.length !== 51 || Array.from({ length: 51 }, (_, id) => key(id)).some(k => !keys.includes(k))) return fail('native_member_set_invalid');
+  const arrays=Array.from({length:51},(_,id)=>b.hourly[key(id)]);
+  if(arrays.some((values,id)=>!Array.isArray(values)||b.hourly_units[key(id)]!=='mm'))
+    return fail('native_shape_or_units_invalid');
+  const lengths=arrays.map(values=>values.length);
+  if(lengths.some(n=>n!==t.length))
+    return {...fail('native_array_length_mismatch'),diagnostics:{timestamp_count:t.length,
+      affected_member_count:lengths.filter(n=>n!==t.length).length,
+      min_member_value_count:Math.min(...lengths),max_member_value_count:Math.max(...lengths)}};
+  if(record.precipitation_quality?.require_complete_coverage===true){
+    const hours=Array.isArray(a?.hourly?.time)?a.hourly.time.map(utc):[];
+    const endOfInterval=h=>Math.ceil(h/(3*HOUR))*3*HOUR;
+    if(!hours.length||hours.some(h=>!finite(h))||t[0]>endOfInterval(hours[0])||t.at(-1)<endOfInterval(hours.at(-1)))
+      return fail('native_coverage_incomplete');
+  }
   const intervals = [];
   for (let id = 0; id < 51; id++) {
-    const k = key(id), values = b.hourly[k];
-    if (b.hourly_units[k] !== 'mm' || !Array.isArray(values) || values.length !== t.length) return fail('native_shape_or_units_invalid');
+    const values=arrays[id];
     for (let i = 0; i < t.length; i++) if (finite(values[i]) && values[i] < 0)
       intervals.push({ member_id: id, valid_utc: new Date(t[i]).toISOString(), native_mm: values[i] });
   }
@@ -133,6 +146,11 @@ export function precipitationOverrides(record, timestamps) {
   }
   return { overrides, corrections, rejected, policy: PRECIPITATION_POLICY,
     native_check_status: check.status, native_check_reason: check.reason ?? null,
+    native_check_diagnostics: check.diagnostics??null,
+    precision_proof_status:evidence?.proofs?.status??'not_recorded',
+    precision_candidate_intervals:evidence?.proofs?.candidate_count??null,
+    precision_requested_intervals:evidence?.proofs?.requested_count??null,
+    precision_deferred_interval_limit:evidence?.proofs?.deferred_by_interval_limit??null,
     native_negative_intervals: check.intervals.length,
     adjusted_intervals: corrections.length,
     adjusted_negative_hourly_cells: corrections.reduce((n, x) => n + x.original_hourly_mm.filter(v => v < 0).length, 0),

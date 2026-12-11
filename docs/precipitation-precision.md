@@ -75,9 +75,26 @@ member splices, synthetic live forecasts, schedule changes or freshness upgrades
 
 ## Resource and failure bounds
 
-The companion native request has one transport attempt. At most eight suspect
-intervals per acquisition receive source verification. Each source transfer is
-limited to 4 MiB, all source bytes to 32 MiB, and the decoder process to 60 seconds.
+The padded hourly request retains the full opening and closing native intervals.
+The companion uses the previously successful calendar-day form (past_days=1,
+forecast_days=5, hourly_3), rather than explicit start_hour/end_hour which
+returned 41 timestamps for 40 values in both December 11 acquisitions. If a
+successful JSON response has invalid shape or incomplete coverage, try one
+independently validated fixed start_date/end_date calendar-day request. If the
+UTC day changes during acquisition, use the pinned dates immediately. Do not
+retry a provider HTTP failure, override Retry-After, truncate timestamps, pad
+missing values, or merge responses. Retain each attempt and the selected
+response. Verify all 51 arrays, time axis, grid, units and full overlapping
+native coverage. Record the precise native validation failure and counts;
+distinguish no negative intervals from blocked native response, blocked metadata,
+unsupported intervals, decoder unavailable and exhausted capacity.
+
+At most 24 supported suspect intervals per acquisition receive source
+verification, prioritizing remaining forecast intervals before past intervals.
+Record candidate, eligible, requested, unsupported and interval-cap counts.
+Each source transfer remains limited to 4 MiB, all source bytes to 32 MiB per
+decoder acquisition, and the decoder process to 60 seconds. A higher interval
+cap is not a promise to obtain every source sample within the resource budget.
 The HTTP reader requires exact 206 byte-range responses, rejects redirects and
 full-model downloads, and stops further source requests after a 429. URL paths
 are constructed from validated run/step identifiers; arbitrary URLs are refused.
@@ -91,8 +108,8 @@ that is not a claim that hidden native anomalies were ruled out.
 
 The independent Python checker repeats the identity, measured-bound and exact
 value-reproduction checks. It does not trust a producer correction flag. Its ZIP
-limits are 40 MiB compressed, 64 MiB expanded and 40 entries to accommodate the
-bounded retained GRIB messages. Path, duplicate, symlink and format checks stay
+limits are 80 MiB compressed, 96 MiB expanded and 112 entries to accommodate up
+to 96 bounded retained GRIB messages across two acquisitions and evidence files. Path, duplicate, symlink and format checks stay
 in place. This change does not activate or reschedule that external checker.
 
 ## Primary references

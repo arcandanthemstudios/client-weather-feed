@@ -8,6 +8,7 @@ export function fixture(nativeMm = -0.2) {
   const r = syntheticRecord('ecmwf_ifs025_ensemble', NOW);
   const n = clone(r.raw_response);
   n.hourly = { time: r.raw_response.hourly.time.filter((_, i) => i % 3 === 0) };
+  n.hourly.time.push(iso(Date.parse(n.hourly.time.at(-1)+'Z')+3*3600000).slice(0,16));
   n.hourly_units = { time: 'iso8601' };
   for (let id = 0; id < 51; id++) {
     const k = id ? `precipitation_member${String(id).padStart(2,'0')}` : 'precipitation';

@@ -105,6 +105,10 @@ def overrides(record, times):
         require(keys == {key(i) for i in range(51)})
         for k in keys:
             require(n['hourly_units'][k] == 'mm' and isinstance(n['hourly'][k], list) and len(n['hourly'][k]) == len(axis))
+        if q.get('require_complete_coverage') is True:
+            hours = list(map(stamp, raw['hourly']['time']))
+            require(hours and axis[0] <= math.ceil(hours[0] / (3 * HOUR)) * 3 * HOUR and
+                    axis[-1] >= math.ceil(hours[-1] / (3 * HOUR)) * 3 * HOUR)
     except (KeyError, ValueError, TypeError, OverflowError):
         return {}  # A failed companion cannot authorize any adjustment.
     index = {t.timestamp(): i for i, t in enumerate(times)}

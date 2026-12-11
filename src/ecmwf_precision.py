@@ -17,7 +17,7 @@ import urllib.request
 import urllib.error
 
 ORIGIN = 'https://storage.googleapis.com/ecmwf-open-data/'
-MAX_INTERVALS = 8
+MAX_INTERVALS = 24
 MAX_FILE_BYTES = 4 * 1024 * 1024
 MAX_TOTAL_BYTES = 32 * 1024 * 1024
 

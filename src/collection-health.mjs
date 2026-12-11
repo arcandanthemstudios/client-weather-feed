@@ -90,6 +90,19 @@ export function collectionMessage(result, feed, capture) {
       if (bad('precipitation', 'negative') || bad('precipitation', 'unverified_native_negative') ||
           problems('precipitation').some(p => /^Negative (native precipitation|precipitation;)/.test(p)))
         causes.push('negative precipitation values');
+      if (causes.includes('negative precipitation values') && r?.precipitation_quality?.proofs) {
+        const proof=r.precipitation_quality.proofs;
+        const explanation={
+          native_array_length_mismatch:'the three-hour verification data had different numbers of timestamps and values',
+          native_coverage_incomplete:'the three-hour verification data did not cover the complete forecast',
+        };
+        if(proof.status==='blocked_native_response')causes.push(explanation[proof.reason]??'the three-hour verification data could not be validated');
+        else if(proof.status==='blocked_metadata')causes.push('the model update could not be confirmed for a correction');
+        else if(proof.status==='no_eligible_intervals')causes.push('no supported complete interval could be checked against the original model');
+        else if(proof.status==='unavailable')causes.push('original-model verification was unavailable');
+        else if(proof.status==='checked')causes.push('some precipitation values could not be verified against the original model');
+        if(proof.deferred_by_interval_limit>0)causes.push('some intervals exceeded the verification budget');
+      }
       if (bad('wind_speed_10m', 'negative') || problems('wind_speed_10m').some(p => /^Negative wind_speed_10m;/.test(p)))
         causes.push('negative wind speeds');
       if (Object.keys(vars).some(k => bad(k, 'non_numeric'))) causes.push('invalid numerical values');
@@ -173,7 +186,8 @@ export async function verifyRetainedPrecision(capture, directory) {
       }
     }
   }
-  require(hashes.size <= 32, 'Precision evidence count exceeds budget');
+  // 24 intervals x two source samples x two acquisitions.
+  require(hashes.size <= 96, 'Precision evidence count exceeds budget');
   for (const hash of hashes) {
     const path = join(directory, 'ecmwf-precision', hash + '.grib2');
     const st = await fs.lstat(path);

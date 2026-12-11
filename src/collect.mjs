@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { MODELS, TARGET, REQUIRED, iso, validateRecord, parseUTC, assessMetadata } from './core.mjs';
 import { inspectNative, PRECIPITATION_POLICY } from './precipitation-quality.mjs';
-import { obtainPrecisionProofs } from './ecmwf-precision.mjs';
+import { obtainPrecisionProofs, MAX_PRECISION_INTERVALS } from './ecmwf-precision.mjs';
 export const FORECAST_ORIGIN = 'https://ensemble-api.open-meteo.com';
 export const META_ORIGIN = 'https://api.open-meteo.com';
 export const CONNECTION_RETRY_DELAYS_MS=Object.freeze([15000,30000,60000,120000]);
@@ -20,14 +20,27 @@ export function forecastURL(model, { variables = REQUIRED, probe = false } = {})
   else { url.searchParams.set('past_days', '1'); url.searchParams.set('forecast_days', '4'); }
   return url.toString();
 }
-// Match complete native three-hour intervals at the edges of the requested window.
+// Keep the padded hourly range. Use calendar-day requests for the native
+// three-hour companion: explicit end_hour returned 41 times and 40 values
+// per member in both Dec 11 collections.
+export function nativeECMWFURL({variables=['precipitation'],now=Date.now(),fixedDates=false}={}) {
+  const midnight=Date.parse(new Date(now).toISOString().slice(0,10)+'T00:00:00Z'),H=3600000;
+  const u=new URL(forecastURL('ecmwf_ifs025_ensemble',{variables}));
+  if(fixedDates){
+    u.searchParams.delete('past_days');u.searchParams.delete('forecast_days');
+    u.searchParams.set('start_date',iso(midnight-24*H).slice(0,10));
+    u.searchParams.set('end_date',iso(midnight+96*H).slice(0,10));
+  }else u.searchParams.set('forecast_days','5');
+  u.searchParams.set('temporal_resolution','hourly_3');
+  return u.toString();
+}
 export function alignedECMWFURL({variables=REQUIRED,now=Date.now(),native=false}={}) {
+  if(native)return nativeECMWFURL({variables,now});
   const midnight=Date.parse(new Date(now).toISOString().slice(0,10)+'T00:00:00Z'),H=3600000;
   const u=new URL(forecastURL('ecmwf_ifs025_ensemble',{variables}));
   u.searchParams.delete('past_days');u.searchParams.delete('forecast_days');
-  u.searchParams.set('start_hour',iso(midnight-(native?24:26)*H).slice(0,16));
+  u.searchParams.set('start_hour',iso(midnight-26*H).slice(0,16));
   u.searchParams.set('end_hour',iso(midnight+96*H).slice(0,16));
-  if(native)u.searchParams.set('temporal_resolution','hourly_3');
   return u.toString();
 }
 export const metadataURL = model => {
@@ -118,14 +131,31 @@ async function collectModelOnce(model, options = {}) {
   const metadata_before = await requestJSON(metadataURL(model), { ...options, attempts: 1, maxBytes: 128 * 1024 });
   const payload = await requestJSON(url,{...options,connectionRecovery:options.transportRecovery===true});
   // Skip another request after a forecast failure; it cannot establish value-level success.
-  let native = null;
+  let native = null, nativeAttempts = [], nativeCheck = null;
   if (model === 'ecmwf_ifs025_ensemble' && variables.includes('precipitation') &&
       payload.raw_response && options.precisionChecks !== false) {
     try {
       const shape = validateRecord({ requested_model: model, ...payload }, ['precipitation']);
       if (shape.variables.precipitation.window_usable) {
-        const nativeURL=alignedECMWFURL({variables:['precipitation'],now:rangeNow,native:true});
-        native=await requestJSON(nativeURL,{...options,attempts:1,maxBytes:2*1024*1024});
+        const clock=options.clock??Date.now;
+        const sameDay=iso(clock()).slice(0,10)===iso(rangeNow).slice(0,10);
+        const fetchNative=async fixedDates=>{
+          const response=await requestJSON(nativeECMWFURL({now:rangeNow,fixedDates}),{...options,attempts:1,connectionRecovery:false,maxBytes:2*1024*1024});
+          const checked=inspectNative({requested_model:model,raw_response:payload.raw_response,
+            precipitation_quality:{native:response,require_complete_coverage:true}});
+          nativeAttempts.push({request_mode:fixedDates?'fixed_dates':'relative_days',response,
+            validation_status:checked.status,validation_reason:checked.reason??null,diagnostics:checked.diagnostics??null});
+          return {response,checked};
+        };
+        let chosen=await fetchNative(!sameDay);
+        // One alternative only for a malformed/incomplete successful response.
+        // Do not retry an HTTP failure, bypass Retry-After or splice data.
+        if(sameDay&&chosen.response.http_status===200&&chosen.response.raw_response&&chosen.checked.status!=='checked'&&
+            !chosen.response.response_headers?.['retry-after']){
+          const fallback=await fetchNative(true);
+          if(fallback.checked.status==='checked')chosen=fallback;
+        }
+        native=chosen.response;nativeCheck=chosen.checked;
       }
     } catch { /* Structural failures remain failures; no corrective source request. */ }
   }
@@ -136,25 +166,45 @@ async function collectModelOnce(model, options = {}) {
     ...payload, metadata_before, metadata_after };
   if (native) {
     result.precipitation_quality = { policy: PRECIPITATION_POLICY, native,
+      require_complete_coverage:true,native_attempts:nativeAttempts,
       source_response_sha256: result.response_sha256, native_response_sha256: native.response_sha256,
       proofs: { status: 'not_needed', intervals: [] } };
-    const check = inspectNative(result);
-    const meta = assessMetadata(metadata_before, metadata_after, native.received_at_utc ?? result.received_at_utc);
-    if (check.status === 'checked' && check.intervals.length &&
-        meta.status === 'provider_metadata_stable_not_value_level_provenance') {
-      const run = Date.parse(meta.provider_reported_initialization_utc);
-      const hourlyTimes = result.raw_response.hourly.time.map(parseUTC);
-      const intervals = check.intervals.filter(x => {
-        const end = Date.parse(x.valid_utc);
-        if (end < hourlyTimes[0] || end - 2 * 3600000 > hourlyTimes.at(-1)) return false;
-        const step = (Date.parse(x.valid_utc) - run) / 3600000;
-        return Number.isInteger(step) && step >= 6 && step <= 144 && step % 3 === 0;
-      }).slice(0, 8);
-      if (intervals.length) {
-        try { result.precipitation_quality.proofs = await (options.precisionProofsImpl ?? obtainPrecisionProofs)({
-          initialization_utc: meta.provider_reported_initialization_utc, latitude: result.raw_response.latitude,
-          longitude: result.raw_response.longitude, intervals }); }
-        catch { result.precipitation_quality.proofs = { status: 'unavailable', intervals: [] }; }
+    const q=result.precipitation_quality, check=nativeCheck??inspectNative(result);
+    if(check.status!=='checked'){
+      q.proofs={status:'blocked_native_response',reason:check.reason??'native_response_unavailable',intervals:[]};
+    }else{
+      const meta=assessMetadata(metadata_before,metadata_after,native.received_at_utc??result.received_at_utc);
+      const H=3600000, hourlyTimes=result.raw_response.hourly.time.map(parseUTC);
+      const overlapping=check.intervals.filter(x=>{
+        const end=Date.parse(x.valid_utc);
+        return end>=hourlyTimes[0]&&end-2*H<=hourlyTimes.at(-1);
+      });
+      if(overlapping.length){
+        const run=Date.parse(meta.provider_reported_initialization_utc), now=Date.parse(result.received_at_utc);
+        const eligible=overlapping.filter(x=>{
+          const end=Date.parse(x.valid_utc),step=(end-run)/H;
+          return end-2*H>=hourlyTimes[0]&&end<=hourlyTimes.at(-1)&&Number.isInteger(step)&&step>=6&&step<=144&&step%3===0;
+        }).sort((a,b)=>Number(Date.parse(b.valid_utc)>=now)-Number(Date.parse(a.valid_utc)>=now)||
+          Date.parse(a.valid_utc)-Date.parse(b.valid_utc)||a.member_id-b.member_id);
+        const intervals=eligible.slice(0,MAX_PRECISION_INTERVALS);
+        const audit={candidate_count:overlapping.length,eligible_count:eligible.length,requested_count:0,
+          deferred_by_interval_limit:Math.max(0,eligible.length-MAX_PRECISION_INTERVALS),
+          ineligible_count:overlapping.length-eligible.length,interval_limit:MAX_PRECISION_INTERVALS};
+        if(meta.status!=='provider_metadata_stable_not_value_level_provenance'||meta.native_temporal_resolution_seconds!==10800){
+          q.proofs={...audit,status:'blocked_metadata',reason:meta.status,intervals:[]};
+        }else if(!intervals.length){
+          q.proofs={...audit,status:'no_eligible_intervals',reason:'no_complete_supported_run_interval',intervals:[]};
+        }else{
+          audit.requested_count=intervals.length;
+          try{
+            const decoded=await (options.precisionProofsImpl??obtainPrecisionProofs)({
+              initialization_utc:meta.provider_reported_initialization_utc,latitude:result.raw_response.latitude,
+              longitude:result.raw_response.longitude,intervals});
+            q.proofs={...decoded,...audit};
+          }catch{
+            q.proofs={...audit,status:'unavailable',reason:'decoder_failed',intervals:[]};
+          }
+        }
       }
     }
   }
@@ -166,6 +216,8 @@ async function collectModelOnce(model, options = {}) {
           missing_values: x.missing_values ?? null, invalid_value_count: x.invalid_value_count ?? 0,
           invalid_values: x.invalid_values ?? [],
           precision_adjustments: x.quality?.corrections ?? [], native_rejections: x.quality?.rejected ?? [],
+          ...(x.quality ? {native_check_status:x.quality.native_check_status,native_check_reason:x.quality.native_check_reason,
+            precision_proof_status:x.quality.precision_proof_status} : {}),
           problems: x.problems }])),
         member_series: v.expected_members, grid_distance_km: v.grid_distance_km,
         returned_coordinates: v.sampled_coordinates, problems: v.problems,

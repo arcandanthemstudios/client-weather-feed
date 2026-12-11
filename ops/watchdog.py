@@ -28,8 +28,9 @@ EASTERN = ZoneInfo('America/New_York')
 WORKFLOW = '.github/workflows/weather.yml'
 MEMBERS = {'ecmwf_ifs025_ensemble': 51, 'cmc_gem_geps': 21}
 UNITS = {'temperature_2m': '°C', 'precipitation': 'mm', 'wind_speed_10m': 'm/s'}
-MAX_ZIP = 40 * 1024 * 1024
-MAX_UNPACKED = 64 * 1024 * 1024
+MAX_ZIP = 80 * 1024 * 1024
+MAX_UNPACKED = 96 * 1024 * 1024
+MAX_ZIP_ENTRIES = 112  # 96 source messages plus bounded evidence and directories
 ACTIVE = {'queued', 'in_progress', 'waiting', 'requested', 'pending'}
 
 
@@ -92,7 +93,7 @@ def read_package(archive: bytes) -> dict:
     output = {}
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
         entries = z.infolist()
-        if len(entries) > 40 or sum(x.file_size for x in entries) > MAX_UNPACKED:
+        if len(entries) > MAX_ZIP_ENTRIES or sum(x.file_size for x in entries) > MAX_UNPACKED:
             raise ValueError('Archive exceeds expansion budget')
         seen = set()
         for info in entries:

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alignedECMWFURL,requestJSON,forecastURL,collect } from '../src/collect.mjs';
+import { alignedECMWFURL,nativeECMWFURL,requestJSON,forecastURL,collect } from '../src/collect.mjs';
 import { expectedCycleForSlot,compareExpectedCycle } from '../src/cycle-timing.mjs';
 import { alertSources,validateExtra,wetTiming } from '../src/supplement.mjs';
 import { makeFeed } from '../src/static-feed.mjs';
@@ -13,8 +13,14 @@ test('hourly ECMWF range includes the whole final and opening native interval',(
  const h=new URL(alignedECMWFURL({now})),n=new URL(alignedECMWFURL({now,native:true}));
  assert.equal(h.searchParams.get('start_hour'),'2026-12-08T22:00');
  assert.equal(h.searchParams.get('end_hour'),'2026-12-14T00:00');
- assert.equal(n.searchParams.get('start_hour'),'2026-12-09T00:00');
- assert.equal(n.searchParams.get('end_hour'),'2026-12-14T00:00');
+ assert.equal(n.searchParams.get('start_hour'),null);
+ assert.equal(n.searchParams.get('end_hour'),null);
+ assert.equal(n.searchParams.get('past_days'),'1');
+ assert.equal(n.searchParams.get('forecast_days'),'5');
+ const fixed=new URL(nativeECMWFURL({now,fixedDates:true}));
+ assert.equal(fixed.searchParams.get('start_date'),'2026-12-09');
+ assert.equal(fixed.searchParams.get('end_date'),'2026-12-14');
+ assert.equal(fixed.searchParams.get('past_days'),null);
  assert.equal(n.searchParams.get('temporal_resolution'),'hourly_3');
 });
 test('connection failures retry after 15,30,60,120 seconds, then stop',async()=>{

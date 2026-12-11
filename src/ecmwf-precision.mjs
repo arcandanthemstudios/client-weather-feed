@@ -1,6 +1,7 @@
 /** Fixed local decoder process; no shell, arbitrary command, or user-supplied URL. */
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+export const MAX_PRECISION_INTERVALS = 24;
 export function obtainPrecisionProofs(request) {
   return new Promise(resolve => {
     const child = spawn('/usr/bin/python3', [fileURLToPath(new URL('./ecmwf_precision.py', import.meta.url))],
