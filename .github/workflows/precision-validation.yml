@@ -1,0 +1,41 @@
+name: Validate precipitation recovery
+on:
+  push:
+    branches: [precision-validation-20261211]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install decoder
+        timeout-minutes: 2
+        continue-on-error: true
+        run: bash ops/install-decoder.sh
+      - name: Offline tests
+        run: |
+          npm test
+          /usr/bin/python3 -m unittest discover -s ops -p 'test_*.py' -v
+      - name: Live native range comparison and bounded source proof
+        run: |
+          node --input-type=module <<'NODE'
+          import {collectModel} from './src/collect.mjs';
+          const r=await collectModel('ecmwf_ifs025_ensemble');
+          const q=r.precipitation_quality, v=r.numeric_validation?.validated_variables?.precipitation;
+          const n=q?.native?.raw_response?.hourly;
+          const fields=n?Object.entries(n).filter(([k])=>k==='precipitation'||k.startsWith('precipitation_member')):[];
+          console.log(JSON.stringify({test:'live_native_recovery',selected:q?.native_attempts?.map(a=>({mode:a.request_mode,status:a.validation_status,reason:a.validation_reason,diagnostics:a.diagnostics})),
+            hourly_timestamps:r.raw_response?.hourly?.time?.length??null,native_timestamps:n?.time?.length??null,native_member_count:fields.length,
+            native_member_lengths:[...new Set(fields.map(([,a])=>a.length))],proof_status:q?.proofs?.status??null,
+            proof_requested:q?.proofs?.requested_count??null,proof_results:q?.proofs?.intervals?.length??0,proof_errors:q?.proofs?.intervals?.filter(x=>x.error).length??0,
+            corrected:v?.precision_adjustments?.length??0,remaining_invalid:v?.invalid_value_count??null,
+            temperature_valid:r.numeric_validation?.validated_variables?.temperature_2m?.usable??false,wind_valid:r.numeric_validation?.validated_variables?.wind_speed_10m?.usable??false}));
+          if(!q||!q.native_attempts?.some(a=>a.validation_status==='checked'))process.exitCode=1;
+          NODE
