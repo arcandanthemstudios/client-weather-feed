@@ -1,0 +1,294 @@
+{
+  "schema": "model-cycle-observation-v1",
+  "test_only": false,
+  "generated_at_utc": "2026-12-29T11:33:21.940Z",
+  "run": {
+    "id": "52511281323",
+    "attempt": "1",
+    "head_sha": "12bcc4a73244da6d3a443ac9817cacf84456f0ec",
+    "event": "workflow_dispatch"
+  },
+  "timing": {
+    "base_collection_started_at_utc": "2026-12-29T11:31:26.619Z",
+    "base_collection_completed_at_utc": "2026-12-29T11:33:08.122Z",
+    "full_collection_completed_at_utc": "2026-12-29T11:33:21.723Z",
+    "build_at_utc": "2026-12-29T11:33:08.123Z",
+    "intended_collection_slot_utc": "2026-12-29T11:30:00.000Z"
+  },
+  "workflow": {
+    "offline_validation": "success",
+    "collection": "success",
+    "receipt": "success",
+    "integrity": "success"
+  },
+  "evidence_status": "verified",
+  "quality": {
+    "classification": "degraded",
+    "strict_ready_at_generation": false
+  },
+  "provenance": {
+    "files": [
+      {
+        "name": "capture.json",
+        "sha256": "c8e15275f1d1b57168bf9214ec0012255838a0a5ea4b6e8d6f202f701f668ebc",
+        "byte_length": 500420
+      },
+      {
+        "name": "validated.json",
+        "sha256": "2d81291c369cfb107978ab06aced955df8c114f89450930d99200836698817ad",
+        "byte_length": 148140
+      },
+      {
+        "name": "supplement.json",
+        "sha256": "1290ae8f73de19b24c0c76c68a111b3adbf3ed687b3345b62bc9e1105d4a1328",
+        "byte_length": 729882
+      },
+      {
+        "name": "collection-receipt.json",
+        "sha256": "be648cc4990bd02ffde4fabc0f1f6c0d15656f4cfeb8e9db1863be1cebb06e6c",
+        "byte_length": 9012
+      },
+      {
+        "name": "collection-finished.json",
+        "sha256": "f8bf32d9d756122dabdf784b28fbc078d2e77a72847d8e787404c2c4598503f6",
+        "byte_length": 143
+      }
+    ],
+    "report_consumption_verified": false,
+    "per_value_initialization_verified": false
+  },
+  "models": [
+    {
+      "model": "ecmwf_ifs025_ensemble",
+      "resolution_degrees": 0.25,
+      "expected_members": 51,
+      "delivery_provider": "Open-Meteo",
+      "collection_status": "partial_or_invalid_numerical_response",
+      "metadata_status": "provider_metadata_stable_not_value_level_provenance",
+      "cycle_state": "provider_cycle_reported",
+      "cycle_comparison": "newer_cycle_reported",
+      "timing": {
+        "initialization_utc": "2026-12-29T00:00:00.000Z",
+        "provider_available_utc": "2026-12-29T10:57:11.000Z",
+        "provider_modification_utc": "2026-12-29T10:57:11.000Z",
+        "downloaded_utc": "2026-12-29T11:31:27.314Z",
+        "previous_initialization_utc": "2026-12-28T18:00:00.000Z",
+        "prior_published_build_utc": "2026-12-29T04:01:04.725Z",
+        "nominal_update_interval_seconds": 21600
+      },
+      "validation": {
+        "usable_at_collection": false,
+        "returned_value_checks_passed": false,
+        "complete_future_required_variables": false,
+        "member_series": 51,
+        "coverage_start_utc": "2026-12-27T22:00:00.000Z",
+        "coverage_end_utc": "2027-01-02T00:00:00.000Z",
+        "expected_future_end_utc": "2027-01-01T11:00:00.000Z",
+        "variables": [
+          {
+            "variable": "temperature_2m",
+            "status": "numerical_values_validated",
+            "missing_values": 0,
+            "invalid_value_count": 0
+          },
+          {
+            "variable": "precipitation",
+            "status": "partial_values",
+            "missing_values": 0,
+            "invalid_value_count": 21
+          },
+          {
+            "variable": "wind_speed_10m",
+            "status": "numerical_values_validated",
+            "missing_values": 0,
+            "invalid_value_count": 0
+          }
+        ]
+      },
+      "acquisition_attempts": [
+        {
+          "attempt": 1,
+          "selected": true,
+          "requested_at_utc": "2026-12-29T11:31:26.758Z",
+          "received_at_utc": "2026-12-29T11:31:27.314Z",
+          "http_status": 200,
+          "response_sha256": "286130fc81654ea599eecfc91587d03c9b015947a8ee227796b1ff9a394aefdd",
+          "collection_status": "partial_or_invalid_numerical_response",
+          "metadata_before": {
+            "requested_at_utc": "2026-12-29T11:31:26.620Z",
+            "received_at_utc": "2026-12-29T11:31:26.758Z",
+            "http_status": 200,
+            "response_sha256": "f381bb215b256203cd0feebcb8cba74e02014bf4140c57852e7ad43fc7cd72ce",
+            "reported_initialization_utc": "2026-12-29T00:00:00.000Z",
+            "reported_availability_utc": "2026-12-29T10:57:11.000Z",
+            "reported_modification_utc": "2026-12-29T10:57:11.000Z"
+          },
+          "metadata_after": {
+            "requested_at_utc": "2026-12-29T11:31:27.417Z",
+            "received_at_utc": "2026-12-29T11:31:27.434Z",
+            "http_status": 200,
+            "response_sha256": "f381bb215b256203cd0feebcb8cba74e02014bf4140c57852e7ad43fc7cd72ce",
+            "reported_initialization_utc": "2026-12-29T00:00:00.000Z",
+            "reported_availability_utc": "2026-12-29T10:57:11.000Z",
+            "reported_modification_utc": "2026-12-29T10:57:11.000Z"
+          },
+          "transport_attempts": [
+            {
+              "attempt": 1,
+              "requested_at_utc": "2026-12-29T11:31:26.758Z",
+              "received_at_utc": "2026-12-29T11:31:27.314Z",
+              "http_status": 200,
+              "status": "json_received",
+              "failure_kind": null,
+              "retry_wait_ms": null
+            }
+          ]
+        },
+        {
+          "attempt": 2,
+          "selected": false,
+          "requested_at_utc": "2026-12-29T11:31:36.383Z",
+          "received_at_utc": "2026-12-29T11:31:36.913Z",
+          "http_status": 200,
+          "response_sha256": "21a40af87166b9d0774cfae657cc4ce45ec98101134d86cf7f719046a0d0ba9a",
+          "collection_status": "partial_or_invalid_numerical_response",
+          "metadata_before": {
+            "requested_at_utc": "2026-12-29T11:31:36.312Z",
+            "received_at_utc": "2026-12-29T11:31:36.382Z",
+            "http_status": 200,
+            "response_sha256": "f381bb215b256203cd0feebcb8cba74e02014bf4140c57852e7ad43fc7cd72ce",
+            "reported_initialization_utc": "2026-12-29T00:00:00.000Z",
+            "reported_availability_utc": "2026-12-29T10:57:11.000Z",
+            "reported_modification_utc": "2026-12-29T10:57:11.000Z"
+          },
+          "metadata_after": {
+            "requested_at_utc": "2026-12-29T11:31:37.018Z",
+            "received_at_utc": "2026-12-29T11:31:37.034Z",
+            "http_status": 200,
+            "response_sha256": "f381bb215b256203cd0feebcb8cba74e02014bf4140c57852e7ad43fc7cd72ce",
+            "reported_initialization_utc": "2026-12-29T00:00:00.000Z",
+            "reported_availability_utc": "2026-12-29T10:57:11.000Z",
+            "reported_modification_utc": "2026-12-29T10:57:11.000Z"
+          },
+          "transport_attempts": [
+            {
+              "attempt": 1,
+              "requested_at_utc": "2026-12-29T11:31:36.383Z",
+              "received_at_utc": "2026-12-29T11:31:36.913Z",
+              "http_status": 200,
+              "status": "json_received",
+              "failure_kind": null,
+              "retry_wait_ms": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "cmc_gem_geps",
+      "resolution_degrees": 0.5,
+      "expected_members": 21,
+      "delivery_provider": "Open-Meteo",
+      "collection_status": "numerical_values_received_initialization_unverified",
+      "metadata_status": "metadata_unavailable",
+      "cycle_state": "metadata_unavailable",
+      "cycle_comparison": "unverified",
+      "timing": {
+        "initialization_utc": null,
+        "provider_available_utc": null,
+        "provider_modification_utc": null,
+        "downloaded_utc": "2026-12-29T11:32:58.036Z",
+        "previous_initialization_utc": null,
+        "prior_published_build_utc": null,
+        "nominal_update_interval_seconds": null
+      },
+      "validation": {
+        "usable_at_collection": true,
+        "returned_value_checks_passed": true,
+        "complete_future_required_variables": true,
+        "member_series": 21,
+        "coverage_start_utc": "2026-12-28T00:00:00.000Z",
+        "coverage_end_utc": "2027-01-01T23:00:00.000Z",
+        "expected_future_end_utc": "2027-01-01T11:00:00.000Z",
+        "variables": [
+          {
+            "variable": "temperature_2m",
+            "status": "numerical_values_validated",
+            "missing_values": 0,
+            "invalid_value_count": 0
+          },
+          {
+            "variable": "precipitation",
+            "status": "numerical_values_validated",
+            "missing_values": 0,
+            "invalid_value_count": 0
+          },
+          {
+            "variable": "wind_speed_10m",
+            "status": "numerical_values_validated",
+            "missing_values": 0,
+            "invalid_value_count": 0
+          }
+        ]
+      },
+      "acquisition_attempts": [
+        {
+          "attempt": 1,
+          "selected": true,
+          "requested_at_utc": "2026-12-29T11:32:57.628Z",
+          "received_at_utc": "2026-12-29T11:32:58.036Z",
+          "http_status": 200,
+          "response_sha256": "ef1caf84929edaf02e270aa28956c874e5471b1c4dd59b06144fd75974d56f39",
+          "collection_status": "numerical_values_received_initialization_unverified",
+          "metadata_before": {
+            "requested_at_utc": "2026-12-29T11:31:41.124Z",
+            "received_at_utc": "2026-12-29T11:31:51.618Z",
+            "http_status": null,
+            "response_sha256": null,
+            "reported_initialization_utc": null,
+            "reported_availability_utc": null,
+            "reported_modification_utc": null
+          },
+          "metadata_after": {
+            "requested_at_utc": "2026-12-29T11:32:58.036Z",
+            "received_at_utc": "2026-12-29T11:33:08.121Z",
+            "http_status": null,
+            "response_sha256": null,
+            "reported_initialization_utc": null,
+            "reported_availability_utc": null,
+            "reported_modification_utc": null
+          },
+          "transport_attempts": [
+            {
+              "attempt": 1,
+              "requested_at_utc": "2026-12-29T11:31:51.618Z",
+              "received_at_utc": "2026-12-29T11:32:02.110Z",
+              "http_status": null,
+              "status": "access_failed",
+              "failure_kind": "connection_failure",
+              "retry_wait_ms": 15000
+            },
+            {
+              "attempt": 2,
+              "requested_at_utc": "2026-12-29T11:32:17.115Z",
+              "received_at_utc": "2026-12-29T11:32:27.608Z",
+              "http_status": null,
+              "status": "access_failed",
+              "failure_kind": "connection_failure",
+              "retry_wait_ms": 30000
+            },
+            {
+              "attempt": 3,
+              "requested_at_utc": "2026-12-29T11:32:57.628Z",
+              "received_at_utc": "2026-12-29T11:32:58.036Z",
+              "http_status": 200,
+              "status": "json_received",
+              "failure_kind": null,
+              "retry_wait_ms": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
